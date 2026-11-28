@@ -1,0 +1,283 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+\setlist{nosep,leftmargin=*}
+\renewcommand{\arraystretch}{1.05}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+
+\definecolor{linkblue}{RGB}{0,80,150}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkblue,
+  urlcolor=linkblue,
+  citecolor=linkblue,
+  pdftitle={Experimental Comparison of Checkov and KICS},
+  pdfauthor={Lorenzo Bartalucci}
+}
+
+\title{\textbf{Experimental Comparison of Checkov and KICS}\\
+\large Security Misconfiguration Detection in Terraform Infrastructure-as-Code}
+\author{Lorenzo Bartalucci}
+\date{ICT Risk Assessment}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+\subsection{Background}
+Modern software systems rely heavily on cloud providers such as Amazon Web Services (AWS) to host servers, databases, and storage folders. Instead of configuring these services manually through a web dashboard, developers increasingly use an approach called \emph{Infrastructure-as-Code} (IaC). With IaC, the entire cloud setup is written down in plain-text configuration files. Terraform is currently the most popular tool for this purpose: developers write text files (ending in \texttt{.tf}) that describe what cloud resources they want, and Terraform automatically creates them in the cloud.
+
+While managing infrastructure through code makes deployment fast and repeatable, it also means that a single mistake in a text file can create a serious security vulnerability. For example, a developer might accidentally configure a cloud storage folder so that anyone on the internet can read it, forget to turn on disk encryption, or open a network firewall to every external IP address. If that configuration file is reused across different projects, the same vulnerability is copied everywhere.
+
+\subsection{Problem statement and project goal}
+To catch these mistakes early, before any cloud resources are actually created, teams use automated static-analysis tools, often called \emph{IaC security scanners}. These tools read the Terraform files and warn developers about insecure settings. However, different scanners use different internal engines and rule sets. Relying on a scanner without understanding how it works can lead to two practical problems: the tool might miss a real vulnerability, leaving the system exposed, or it might flood developers with false alarms and minor warnings, wasting time and hiding real dangers.
+
+The goal of this project is to test and compare two widely used open-source Terraform security scanners, Checkov and KICS, on a controlled benchmark of 24 Terraform configuration files. Rather than declaring one tool universally better, this report measures what each tool catches, what it misses, how much background noise it generates, and why the two scanners disagree on specific security flaws.
+
+\section{Methodology}
+
+\subsection{Tools compared}
+The experiment compares the following versions of the two scanners:
+\begin{itemize}
+  \item \textbf{Checkov \texttt{v3.4.5}}~\cite{checkov}\textbf{:} Written in Python, Checkov combines two detection approaches. First, it checks individual properties inside a resource block (rules starting with \texttt{CKV\_AWS\_*}). Second, it builds an internal graph that connects separate blocks of code together (rules starting with \texttt{CKV2\_AWS\_*} or graph-backed checks), allowing it to verify whether a resource is properly linked to a separate security setting.
+  \item \textbf{KICS \texttt{v2.2.1}}~\cite{kics}\textbf{:} Short for \emph{Keeping Infrastructure as Code Secure}, KICS is written in Go by Checkmarx. It translates Terraform files into a structured data format and runs security queries written in the Open Policy Agent (OPA) Rego language. Each triggered query is assigned one of five severity levels (\texttt{CRITICAL}, \texttt{HIGH}, \texttt{MEDIUM}, \texttt{LOW}, or \texttt{INFO}).
+\end{itemize}
+
+\subsection{Test dataset}
+To evaluate both scanners without deploying real cloud servers, a dataset of 24 standalone AWS Terraform files was created in \texttt{benchmark/cases/} and documented in detail in \texttt{benchmark/TEST-CASES.md}. The dataset is divided into four common cloud security categories:
+\begin{enumerate}
+  \item \textbf{Public cloud storage (\texttt{ST-01} to \texttt{ST-03}, \texttt{BC-01}):} Focuses on AWS S3 buckets, which are cloud folders used to store files and backups. The vulnerable cases expose a bucket to the public internet through an access control list (\texttt{ST-01}), disabled public-access protection flags (\texttt{ST-02}), or a wildcard bucket policy (\texttt{ST-03}).
+  \item \textbf{Missing encryption at rest (\texttt{EN-01} to \texttt{EN-02}, \texttt{BC-02}):} Encryption at rest ensures that files stored on a cloud disk are scrambled so they cannot be read if the underlying storage is compromised. The vulnerable cases test an S3 storage bucket without an encryption configuration (\texttt{EN-01}) and an AWS EBS virtual hard drive with encryption turned off (\texttt{EN-02}).
+  \item \textbf{Excessive identity permissions (\texttt{ID-01} to \texttt{ID-02}, \texttt{BC-03}):} Focuses on AWS Identity and Access Management (IAM) policies, which define what actions a user or service is allowed to perform. The vulnerable cases grant full administrator access via wildcard symbols (\texttt{Action = "*"} and \texttt{Resource = "*"} in \texttt{ID-01}) or allow a user to freely pass any security role to an AWS service (\texttt{iam:PassRole} in \texttt{ID-02}).
+  \item \textbf{Unrestricted network access (\texttt{NW-01} to \texttt{NW-03}, \texttt{BC-04}):} Focuses on AWS security groups, which act as virtual firewalls controlling network traffic to cloud servers. The vulnerable cases open remote management ports to the entire internet (\texttt{0.0.0.0/0}), specifically SSH port 22 (\texttt{NW-01}), Remote Desktop port 3389 (\texttt{NW-02}), and all protocols and ports (\texttt{from\_port = 0}, \texttt{to\_port = 0}, \texttt{protocol = "-1"} in \texttt{NW-03}).
+\end{enumerate}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Category} & \textbf{Vulnerable} & \textbf{Corrected} & \textbf{Benign Controls} & \textbf{Total Files}\\
+\midrule
+Public cloud storage (\texttt{ST}) & 3 & 3 & 1 & 7\\
+Missing encryption at rest (\texttt{EN}) & 2 & 2 & 1 & 5\\
+Excessive identity permissions (\texttt{ID}) & 2 & 2 & 1 & 5\\
+Unrestricted network access (\texttt{NW}) & 3 & 3 & 1 & 7\\
+\midrule
+\textbf{Total} & \textbf{10} & \textbf{10} & \textbf{4} & \textbf{24}\\
+\bottomrule
+\end{tabular}
+\caption{Composition of the 24-file Terraform benchmark dataset}
+\end{table}
+
+Table 1 shows how the 24 files are distributed across the four categories. Every vulnerable configuration (\texttt{*-vulnerable.tf}) is paired with a corrected version (\texttt{*-fixed.tf}) where that specific security flaw has been fixed (for example, changing public access to private or restricting a firewall rule to a small internal IP range). In addition, four benign control files (\texttt{BC-01.tf} through \texttt{BC-04.tf}) represent independent, safely configured resources. Having both fixed and benign files allows us to verify not only whether a tool catches the vulnerable file, but also whether the warning disappears once the code is fixed.
+
+\subsection{Automated testing pipeline}
+The entire experiment is automated in a single Python script (\texttt{scripts/benchmark.py}). For each of the 24 Terraform files, the script starts a clean Docker container for Checkov (\texttt{bridgecrew/checkov:3.4.5}) and a clean Docker container for KICS (\texttt{checkmarx/kics:v2.2.1}), resulting in 48 isolated container runs. Scanning each file on its own is critical: because a vulnerable file and its fixed counterpart define resources with similar names, scanning the whole folder at once could cause the tools to merge or confuse resources across files.
+
+After saving the raw JSON outputs in \texttt{results/raw/}, the script compares the triggered rules against a ground-truth reference file (\texttt{benchmark/expected-results.json}). This file defines the exact Checkov and KICS rule IDs that correspond to the intentional vulnerability in each test case.
+
+\subsection{Evaluation metrics and cost of errors}
+Different scanners divide their security checks at different levels of granularity: for the exact same flaw, one tool might trigger a single general rule while another triggers several narrower rules. Counting raw alert numbers as true or false positives would therefore distort the results in favor of whichever tool prints more warnings for the same mistake. To ensure a fair comparison, the primary classification metrics evaluate each of the 24 test files as a single unit, checking whether the scanner correctly identifies the presence or absence of the targeted vulnerability in that file:
+\begin{itemize}
+  \item \textbf{True Positive (\(TP\)):} A vulnerable file where the scanner triggers at least one expected rule for that vulnerability.
+  \item \textbf{False Negative (\(FN\)):} A vulnerable file where the scanner fails to trigger any expected rule for that vulnerability.
+  \item \textbf{True Negative (\(TN\)):} A fixed or benign file where the scanner does not trigger any rule associated with the targeted vulnerability.
+  \item \textbf{False Positive (\(FP\)):} A fixed or benign file where the scanner still flags the targeted vulnerability even though it is not present (or has already been remediated).
+\end{itemize}
+
+From these four counts, we calculate standard performance ratios:
+\[
+\mathrm{Precision} = \frac{TP}{TP+FP}
+\qquad
+\mathrm{Recall} = \frac{TP}{TP+FN}
+\qquad
+\mathrm{F1} = \frac{2 \cdot \mathrm{Precision} \cdot \mathrm{Recall}}{\mathrm{Precision}+\mathrm{Recall}}
+\]
+\[
+\mathrm{FPR} = \frac{FP}{FP+TN}
+\qquad
+\mathrm{FNR} = \frac{FN}{FN+TP}
+\]
+
+In plain terms, Recall measures the percentage of real vulnerabilities that the tool successfully catches, while Precision measures how trustworthy the tool's targeted alerts are (whether an alert actually corresponds to a vulnerable file rather than a fixed one). The F1-score combines Precision and Recall into a single balanced percentage.
+
+In practice, false negatives and false positives carry very different costs. A false negative (missed vulnerability) is the most dangerous outcome from a security standpoint: because the scanner reports that the file is clean, a developer may deploy an unencrypted disk or an overprivileged account into production without realizing the risk. On the other hand, false positives and excessive alert noise create an operational burden. When a tool flags a configuration that is already safe, developers waste time investigating non-existent issues. Static scanners also tend to report dozens of general best-practice suggestions (such as missing backup logs, missing object versioning, or missing organizational tags) alongside critical security flaws. To measure this noise, we also compute the Signal-to-Noise Ratio (SNR), defined as the share of targeted vulnerability alerts out of all alerts produced across the 24 files, measured both by unique rules triggered and by total alert instances.
+
+\section{Results}
+
+\subsection{Overall classification performance}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+\textbf{Tool} & \textbf{TP} & \textbf{FN} & \textbf{TN} & \textbf{FP} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-score} & \textbf{FPR} & \textbf{FNR}\\
+\midrule
+Checkov (\texttt{3.4.5}) & 10 / 10 & 0 / 10 & 13 / 14 & 1 / 14 & 90.9\% & 100.0\% & 95.2\% & 7.1\% & 0.0\%\\
+KICS (\texttt{2.2.1}) & 8 / 10 & 2 / 10 & 14 / 14 & 0 / 14 & 100.0\% & 80.0\% & 88.9\% & 0.0\% & 20.0\%\\
+\bottomrule
+\end{tabular}
+\caption{Overall classification performance against the ground-truth baseline}
+\end{table}
+
+The results highlight a clear trade-off between catching every vulnerability (Recall) and avoiding false alarms on fixed code (Precision):
+\begin{itemize}
+  \item \textbf{Checkov:} Achieves 100.0\% Recall by detecting every vulnerable file in the dataset. However, it records 1 false positive on the fixed S3 encryption file (\texttt{EN-01-fixed.tf}), which lowers its Precision to 90.9\% and gives it an overall F1-score of 95.2\%.
+  \item \textbf{KICS:} Achieves 100.0\% Precision, meaning it never raises a targeted false alarm on any of the 10 fixed or 4 benign files. However, it misses 2 vulnerable cases, resulting in a 20.0\% false negative rate, 80.0\% Recall, and an overall F1-score of 88.9\%.
+\end{itemize}
+
+\subsection{Detection coverage by category}
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Category} & \textbf{Vulnerable Cases} & \textbf{Checkov Detected} & \textbf{Checkov FP} & \textbf{KICS Detected} & \textbf{KICS FP}\\
+\midrule
+Public cloud storage & 3 & 3 / 3 (100.0\%) & 0 & 3 / 3 (100.0\%) & 0\\
+Missing encryption at rest & 2 & 2 / 2 (100.0\%) & 1 & 1 / 2 (50.0\%) & 0\\
+Excessive identity permissions & 2 & 2 / 2 (100.0\%) & 0 & 1 / 2 (50.0\%) & 0\\
+Unrestricted network access & 3 & 3 / 3 (100.0\%) & 0 & 3 / 3 (100.0\%) & 0\\
+\bottomrule
+\end{tabular}
+\normalsize
+\caption{Detection coverage (Recall) and false alarms across the four security categories}
+\end{table}
+
+Both tools perform equally well on \emph{Public cloud storage} (\(3/3\)) and \emph{Unrestricted network access} (\(3/3\)), with zero false positives on their fixed and benign counterparts. All disagreements occur in the remaining two categories: in \emph{Missing encryption at rest}, Checkov catches both vulnerable files but produces 1 false alarm on a fixed file, whereas KICS catches only 1 of the 2 vulnerable files (\texttt{EN-02}) and misses the unencrypted S3 bucket (\texttt{EN-01}). Similarly, in \emph{Excessive identity permissions}, Checkov detects both vulnerable files while KICS detects full wildcard admin access (\texttt{ID-01}) but misses unrestricted role passing (\texttt{ID-02}).
+
+\subsection{Alert volume, background noise, and scan times}
+
+Table 4 shows the total number of alerts generated across the entire 24-file dataset, separating \emph{targeted alerts} (rules that match the actual benchmark vulnerability in a vulnerable file) from \emph{background noise} (general best-practice warnings such as missing access logs, missing bucket versioning, or missing resource tags), alongside the total and average per-file scan execution times. Two values are reported for each alert count: the number of \emph{unique rules} triggered per file and, in parentheses, the total number of \emph{finding instances}.
+\newpage
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Tool} & \textbf{Targeted} & \textbf{Noise} & \textbf{Total Alerts} & \textbf{SNR} & \textbf{Total Time} & \textbf{Avg Time per File}\\
+\midrule
+Checkov & 28 (28) & 71 (71) & 100 (100) & 28.0\% (28.0\%) & 276.30s & 11.51s\\
+KICS & 20 (145) & 96 (96) & 116 (241) & 17.2\% (60.2\%) & 189.34s & 7.89s\\
+\bottomrule
+\end{tabular}
+\normalsize
+\caption{Alert volume, signal-to-noise ratio (SNR), and execution times across all 24 files}
+\end{table}
+
+From Table 4, we can notice three main points:
+\begin{enumerate}
+  \item \textbf{High background noise in both tools:} Across the 24 small test files, Checkov triggers 71 background warnings out of 100 total alerts (plus 1 targeted false positive on \texttt{EN-01-fixed.tf}), while KICS triggers 96 background warnings out of 116 unique rule triggers. At the unique-rule level, only 28.0\% of Checkov's alerts and 17.2\% of KICS's alerts are directly about the core security vulnerabilities being tested. In a real project, developers receive several general best-practice reminders even on simple, secure resources.
+  \item \textbf{Repeated rule instances in KICS:} For Checkov, every triggered rule appears exactly once per resource (28 unique rules = 28 instances). For KICS, 20 unique targeted rules expand into 145 targeted alert instances (and 241 total instances across the dataset). This jump happens on \texttt{NW-03-vulnerable.tf}, where a single 10-line firewall rule opens all protocols and ports (\texttt{from\_port = 0}, \texttt{to\_port = 0}, \texttt{protocol = "-1"}) to the entire internet (\texttt{0.0.0.0/0}). While Checkov reports 4 targeted rule violations (\texttt{CKV\_AWS\_24}, \texttt{CKV\_AWS\_25}, \texttt{CKV\_AWS\_260}, and \texttt{CKV\_AWS\_277}) out of 6 total alerts on that file, KICS outputs 137 alerts (129 targeted) because query \texttt{381c3f2a} (\emph{``Sensitive Port Is Exposed To Entire Network''}) checks an internal list of 126 sensitive TCP/UDP port entries in a loop and emits 126 separate alerts for the same firewall block. This also artificially inflates KICS's instance-based SNR to 60.2\%.
+  \item \textbf{Comparable execution times:} Scanning all 24 files in isolated Docker containers took 276.30 seconds for Checkov (an average of 11.51 seconds per file) and 189.34 seconds for KICS (7.89 seconds per file). Most of this time comes from starting and stopping 48 separate Docker containers; KICS is faster per container run on this dataset.
+\end{enumerate}
+
+\subsection{KICS severity distribution}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{KICS Severity} & \textbf{Targeted Unique Rules} & \textbf{Targeted Instances} & \textbf{All Dataset Instances}\\
+\midrule
+\texttt{CRITICAL} & 2 & 2 & 2\\
+\texttt{HIGH} & 11 & 136 & 137\\
+\texttt{MEDIUM} & 7 & 7 & 28\\
+\texttt{LOW} & 0 & 0 & 29\\
+\texttt{INFO} & 0 & 0 & 45\\
+\midrule
+\textbf{Total} & \textbf{20} & \textbf{145} & \textbf{241}\\
+\bottomrule
+\end{tabular}
+\caption{Distribution of KICS alerts by severity level}
+\end{table}
+
+Table 5 shows how KICS classifies its alerts across its five severity tiers. An interesting detail in Table 5 is that 100\% of KICS's targeted vulnerability detections are classified as \texttt{MEDIUM}, \texttt{HIGH}, or \texttt{CRITICAL}, while all 74 \texttt{LOW} and \texttt{INFO} alerts across the dataset belong exclusively to background best-practice suggestions (such as missing tags or descriptions). This means a team using KICS can safely filter out \texttt{LOW} and \texttt{INFO} alerts to eliminate nearly 77\% of background noise (\(74 / 96\)) without losing a single real vulnerability detection.
+
+Checkov is not included in Table 5 because its open-source command-line interface outputs \texttt{"severity": null} for all findings unless it is connected to a paid commercial Prisma Cloud API key.
+
+\section{Analysis of Differences}
+
+By inspecting the case-by-case results in \texttt{results/normalized/comparison.md}, we find that Checkov and KICS agree on the classification outcome on 21 out of the 24 files and disagree on only 3 test cases: \texttt{EN-01-vulnerable.tf}, \texttt{ID-02-vulnerable.tf}, and \texttt{EN-01-fixed.tf}. Table 6 summarizes these three disagreements and their technical root causes.
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.39\textwidth}}
+\toprule
+\textbf{Test Case} & \textbf{Checkov Outcome} & \textbf{KICS Outcome} & \textbf{Technical Root Cause}\\
+\midrule
+\texttt{EN-01-vulnerable}\newline (Unencrypted S3) & \texttt{detected} (\(TP\))\newline 1 / 7 targeted & \texttt{missed} (\(FN\))\newline 0 / 4 targeted & Checkov rule \texttt{CKV\_AWS\_145} flags any S3 bucket without KMS encryption; KICS does not flag a bucket when the companion encryption block is omitted.\\
+\addlinespace[4pt]
+\texttt{ID-02-vulnerable}\newline (\texttt{iam:PassRole}) & \texttt{detected} (\(TP\))\newline 2 / 2 targeted & \texttt{missed} (\(FN\))\newline 0 / 2 targeted & Checkov flags \texttt{iam:PassRole} on \texttt{Resource = "*"} via \texttt{CKV\_AWS\_289} and \texttt{CKV\_AWS\_355}; KICS's PassRole rules only inspect inline or attached role policies.\\
+\addlinespace[4pt]
+\texttt{EN-01-fixed}\newline (AES256 S3 bucket) & \texttt{false alarm} (\(FP\))\newline 1 / 7 targeted & \texttt{clean} (\(TN\))\newline 0 / 4 targeted & Checkov rule \texttt{CKV\_AWS\_145} requires KMS encryption (\texttt{aws:kms}) and rejects standard \texttt{AES256} encryption.\\
+\bottomrule
+\end{tabular}
+\normalsize
+\caption{Summary of the three test cases where Checkov and KICS disagree}
+\end{table}
+
+\subsection{Missing companion resources (\texttt{EN-01-vulnerable.tf})}
+In modern versions of the Terraform AWS provider, creating an S3 storage bucket and turning on its encryption are done in two separate code blocks: an \texttt{aws\_s3\_bucket} block and a separate companion block (\texttt{aws\_s3\_bucket\_server\_side\_encryption\_configuration}). In \texttt{EN-01-vulnerable.tf}, the bucket is created without the companion encryption block.
+
+Checkov flags this file through rule \texttt{CKV\_AWS\_145} (\emph{``Ensure that S3 buckets are encrypted with KMS by default''}), which checks whether an \texttt{aws\_s3\_bucket} is linked to a KMS encryption block and fails whenever KMS encryption is absent. By contrast, KICS misses the vulnerability completely: when the companion encryption block is left out of the file, KICS does not flag the bucket and remains silent.
+
+\subsection{Privilege escalation via \texttt{iam:PassRole} (\texttt{ID-02-vulnerable.tf})}
+In cloud security, an attacker does not always need full administrator permissions (\texttt{Action = "*"}) to take over an account. If a user is granted the \texttt{iam:PassRole} permission on all resources (\texttt{Resource = "*"}), they can attach an existing high-privilege administrator role to a cloud service they control and gain administrator access indirectly.
+
+In \texttt{ID-02-vulnerable.tf}, a standalone \texttt{aws\_iam\_policy} grants \texttt{iam:PassRole} on \texttt{Resource = "*"}. Checkov catches this through two IAM rules: \texttt{CKV\_AWS\_289} (which flags unconstrained permissions-management actions) and \texttt{CKV\_AWS\_355} (which flags wildcard \texttt{"*"} resources on restrictable actions). KICS misses the file because its PassRole queries check inline role policies (\texttt{aws\_iam\_role\_policy}) or policies attached to an IAM identity rather than a standalone unattached \texttt{aws\_iam\_policy} resource.
+
+\subsection{Strict KMS policy vs.\ standard AES-256 encryption (\texttt{EN-01-fixed.tf})}
+To fix the unencrypted S3 bucket from \texttt{EN-01-vulnerable.tf}, \texttt{EN-01-fixed.tf} adds the required encryption block using standard AES-256 server-side encryption (\texttt{sse\_algorithm = "AES256"}), where AWS automatically manages the encryption keys.
+
+KICS recognizes that encryption is enabled and marks the file as \texttt{clean}. However, Checkov still flags the file with rule \texttt{CKV\_AWS\_145}, which is titled \emph{``Ensure that S3 buckets are encrypted with KMS by default''}. Because Checkov uses the exact same rule ID (\texttt{CKV\_AWS\_145}) both to flag an unencrypted bucket and to require Key Management Service (\texttt{aws:kms}) encryption, it does not distinguish between missing encryption and standard \texttt{AES256} encryption. For many organizations where standard AES-256 encryption is completely acceptable and KMS keys add unnecessary cost, this overly strict rule acts as a false positive.
+
+\section{Limitations and Conclusion}
+
+\subsection{Limitations}
+When interpreting these results, several practical limitations of the study should be kept in mind:
+\begin{itemize}
+  \item \textbf{Dataset size and provider scope:} The benchmark consists of 24 synthetic test cases focused on four core AWS categories. While this provides a clean, controlled baseline, results may differ on other cloud providers (such as Microsoft Azure or Google Cloud) or on more obscure cloud services.
+  \item \textbf{Single-file isolation vs.\ multi-file projects:} Each file in the benchmark is self-contained and scanned in isolation. Real-world Terraform repositories often split code across dozens of files using input variables and external modules, which tests a scanner's ability to resolve variables across folders.
+  \item \textbf{Static code vs.\ live cloud state:} Both Checkov and KICS only inspect text files before deployment. They cannot detect manual changes made directly in the cloud web console after deployment, nor can they see cloud provider default settings (such as AWS default S3 encryption) or external compensating protections.
+  \item \textbf{Version dependence:} The findings reflect Checkov \texttt{v3.4.5} and KICS \texttt{v2.2.1}. Because open-source scanners add and modify rules frequently, future releases may change which cases are detected.
+\end{itemize}
+
+\subsection{Conclusion}
+Overall, the comparison shows that Checkov and KICS have different strengths and weaknesses that depend directly on how their rule engines are built.
+
+Checkov achieved 100.0\% Recall, 90.9\% Precision, and an F1-score of 95.2\%. Thanks to its KMS encryption check and IAM permissions-management rules, it caught all 10 vulnerable configurations, including missing companion encryption blocks (\texttt{EN-01}) and standalone \texttt{iam:PassRole} policies (\texttt{ID-02}) that KICS missed. Its main drawbacks are overly strict policy rules, such as rejecting standard \texttt{AES256} encryption in favor of KMS encryption (\texttt{EN-01-fixed}), and the lack of severity ratings in its free CLI output.
+
+KICS achieved 80.0\% Recall, 100.0\% Precision, and an F1-score of 88.9\%. It produced zero false alarms on the 14 fixed and benign configurations and includes a five-level severity system where all targeted vulnerabilities are rated \texttt{MEDIUM} or higher, making it easy to filter out low-priority background warnings. However, it struggles when a vulnerability is caused by an omitted companion block or a standalone IAM policy, and its port-checking loop can generate over a hundred duplicate alerts on a single wide-open firewall rule (\texttt{NW-03}).
+
+In practice, the two scanners complement each other. Using Checkov ensures that missing companion blocks and standalone IAM privilege-escalation policies are caught early, while KICS provides clean severity filtering and avoids false alarms on standard encryption settings. When adopting either tool, teams should customize or suppress overly strict rules (such as KMS-only requirements when standard encryption is sufficient) and group repeated alerts by rule ID so developers can focus on fixing real security flaws.
+
+\begin{thebibliography}{9}
+\bibitem{checkov}
+Bridgecrew (Prisma Cloud), ``Checkov: Policy-as-code static analysis for Infrastructure-as-Code,'' \url{https://github.com/bridgecrewio/checkov}.
+\bibitem{kics}
+Checkmarx, ``KICS: Keeping Infrastructure as Code Secure,'' \url{https://github.com/Checkmarx/kics}.
+\bibitem{terraform}
+HashiCorp, ``Terraform AWS Provider Documentation,'' \url{https://registry.terraform.io/providers/hashicorp/aws/latest/docs}.
+\end{thebibliography}
+
+\end{document}
