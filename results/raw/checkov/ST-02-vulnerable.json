@@ -353,8 +353,8 @@
                     },
                     "evaluated_keys": [
                         "resource_type",
-                        "replication_configuration/rules/*/status",
-                        "rule/*/status"
+                        "rule/*/status",
+                        "replication_configuration/rules/*/status"
                     ]
                 },
                 "code_block": [
@@ -587,9 +587,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "versioning/enabled",
                         "resource_type",
-                        "versioning_configuration/status"
+                        "versioning_configuration/status",
+                        "versioning/enabled"
                     ]
                 },
                 "code_block": [

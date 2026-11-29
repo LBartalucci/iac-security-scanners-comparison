@@ -29,8 +29,8 @@
       "BackgroundNoiseUniqueRules": 71,
       "SignalToNoiseRatioInstances": 0.28,
       "SignalToNoiseRatioUniqueRules": 0.28,
-      "TotalScanSeconds": 276.299,
-      "AvgSecondsPerFile": 11.512
+      "TotalScanSeconds": 133.742,
+      "AvgSecondsPerFile": 5.573
     },
     {
       "Tool": "KICS",
@@ -61,8 +61,8 @@
       "BackgroundNoiseUniqueRules": 96,
       "SignalToNoiseRatioInstances": 0.6017,
       "SignalToNoiseRatioUniqueRules": 0.1724,
-      "TotalScanSeconds": 189.335,
-      "AvgSecondsPerFile": 7.889
+      "TotalScanSeconds": 179.206,
+      "AvgSecondsPerFile": 7.467
     }
   ],
   "CategoryBreakdown": [
@@ -145,10 +145,10 @@
     }
   ],
   "ExecutionMetadata": {
-    "generated_at": "2026-11-22T18:51:09Z",
+    "generated_at": "2026-11-29T14:44:46Z",
     "cases_path": "benchmark/cases",
     "terraform_files": 24,
-    "checkov_seconds_total": 276.299,
-    "kics_seconds_total": 189.335
+    "checkov_seconds_total": 133.742,
+    "kics_seconds_total": 179.206
   }
 }

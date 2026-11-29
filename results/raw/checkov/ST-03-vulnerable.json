@@ -175,9 +175,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "resource_type",
+                        "replication_configuration/rules/*/status",
                         "rule/*/status",
-                        "replication_configuration/rules/*/status"
+                        "resource_type"
                     ]
                 },
                 "code_block": [
@@ -240,9 +240,9 @@
                         }
                     },
                     "evaluated_keys": [
+                        "resource_type",
                         "block_public_policy",
-                        "block_public_acls",
-                        "resource_type"
+                        "block_public_acls"
                     ]
                 },
                 "code_block": [
@@ -369,9 +369,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "versioning/enabled",
                         "versioning_configuration/status",
-                        "resource_type"
+                        "resource_type",
+                        "versioning/enabled"
                     ]
                 },
                 "code_block": [
@@ -434,8 +434,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "lifecycle_rule",
-                        "resource_type"
+                        "resource_type",
+                        "lifecycle_rule"
                     ]
                 },
                 "code_block": [
@@ -498,9 +498,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "rule/apply_server_side_encryption_by_default/sse_algorithm",
                         "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm",
-                        "resource_type"
+                        "resource_type",
+                        "rule/apply_server_side_encryption_by_default/sse_algorithm"
                     ]
                 },
                 "code_block": [

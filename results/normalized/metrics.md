@@ -20,8 +20,8 @@
 
 | Tool | Targeted unique rules (instances) | Background noise rules (instances) | Total unique rules (instances) | Rule SNR (Instance SNR) | Total scan time (s) | Avg time per file (s) |
 |---|---:|---:|---:|---:|---:|---:|
-| Checkov | 28 (28) | 71 (71) | 100 (100) | 28.0% (28.0%) | 276.299s | 11.51s |
-| KICS | 20 (145) | 96 (96) | 116 (241) | 17.2% (60.2%) | 189.335s | 7.89s |
+| Checkov | 28 (28) | 71 (71) | 100 (100) | 28.0% (28.0%) | 133.742s | 5.57s |
+| KICS | 20 (145) | 96 (96) | 116 (241) | 17.2% (60.2%) | 179.206s | 7.47s |
 
 ### KICS severity distribution
 

@@ -84,9 +84,9 @@
                         }
                     },
                     "evaluated_keys": [
+                        "rule/*/status",
                         "replication_configuration/rules/*/status",
-                        "resource_type",
-                        "rule/*/status"
+                        "resource_type"
                     ]
                 },
                 "code_block": [
@@ -149,8 +149,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "logging",
-                        "resource_type"
+                        "resource_type",
+                        "logging"
                     ]
                 },
                 "code_block": [

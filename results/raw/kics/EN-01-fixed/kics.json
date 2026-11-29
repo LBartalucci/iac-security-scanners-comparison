@@ -20,8 +20,8 @@
   },
   "total_counter": 4,
   "total_bom_resources": 0,
-  "start": "2026-11-22T18:46:48.072559036Z",
-  "end": "2026-11-22T18:46:54.116338962Z",
+  "start": "2026-11-29T14:40:35.658491889Z",
+  "end": "2026-11-29T14:40:42.059860071Z",
   "paths": [
     "benchmark/cases/EN-01-fixed.tf"
   ],

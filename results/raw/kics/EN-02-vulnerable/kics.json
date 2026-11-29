@@ -20,8 +20,8 @@
   },
   "total_counter": 3,
   "total_bom_resources": 0,
-  "start": "2026-11-22T18:47:29.394179122Z",
-  "end": "2026-11-22T18:47:35.373002417Z",
+  "start": "2026-11-29T14:41:13.925739805Z",
+  "end": "2026-11-29T14:41:20.328775583Z",
   "paths": [
     "benchmark/cases/EN-02-vulnerable.tf"
   ],
