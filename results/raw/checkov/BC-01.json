@@ -84,9 +84,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "replication_configuration/rules/*/status",
                         "resource_type",
-                        "rule/*/status"
+                        "rule/*/status",
+                        "replication_configuration/rules/*/status"
                     ]
                 },
                 "code_block": [
@@ -213,8 +213,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "versioning/enabled",
                         "versioning_configuration/status",
+                        "versioning/enabled",
                         "resource_type"
                     ]
                 },
@@ -278,8 +278,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "lifecycle_rule",
-                        "resource_type"
+                        "resource_type",
+                        "lifecycle_rule"
                     ]
                 },
                 "code_block": [
@@ -342,9 +342,9 @@
                         }
                     },
                     "evaluated_keys": [
-                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm",
+                        "resource_type",
                         "rule/apply_server_side_encryption_by_default/sse_algorithm",
-                        "resource_type"
+                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm"
                     ]
                 },
                 "code_block": [

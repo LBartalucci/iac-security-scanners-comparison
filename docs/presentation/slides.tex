@@ -1,8 +1,5 @@
 % Experimental Comparison of Checkov and KICS -- presentation deck
 % Build: powershell -File docs/presentation/build-slides.ps1
-% Speaker notes are embedded with \note{}; to render them, add
-%   \setbeameroption{show notes on second screen=right}
-% to the preamble.
 
 \documentclass[aspectratio=169,10pt]{beamer}
 
@@ -121,7 +118,7 @@
   \vspace{0.45cm}
   \begin{itemize}\setlength{\itemsep}{0.6cm}
     \item \textbf{Declarative cloud:} Terraform defines AWS resources in versioned \texttt{.tf} files that teams review, reuse and copy.
-    \item \textbf{One mistake, many environments:} A single insecure setting, such as a public S3 bucket or a firewall open to the entire internet gets replicated into every environment deployed from that code.
+    \item \textbf{One mistake, many environments:} A single insecure setting, such as a public S3 bucket or a firewall open to the entire internet, gets replicated into every environment deployed from that code.
     \item \textbf{Catching flaws before deployment:} Static scanners inspect the configuration files before any cloud resources are created, catching vulnerabilities during code review rather than in production.
   \end{itemize}
 \end{frame}
@@ -249,7 +246,7 @@
     \end{column}
   \end{columns}
   \takeaway{\Ckv{}: every vulnerability, one false alarm. \quad \Kics{}: zero false alarms, 2 of 10 missed.}
-  \par\vfill{\fontsize{6.5}{8}\selectfont\color{muted}Average execution time per container: KICS 7.89\,s, Checkov 11.51\,s.}\par\vspace{0.05cm}
+  \par\vfill{\fontsize{6.5}{8}\selectfont\color{muted}Average execution time per container: Checkov 5.09\,s, KICS 6.81\,s.}\par\vspace{0.05cm}
 \end{frame}
 
 % ================================================================ 7
@@ -349,7 +346,7 @@ resource "aws_iam_policy" "id02" {
     \end{column}
     \begin{column}{0.50\textwidth}
       \begin{itemize}\setlength{\itemsep}{0.24cm}
-        \item \textbf{The vulnerability:} \texttt{iam:PassRole} with \texttt{Resource = "*"} lets a user assign any role (even an admin role) to a AWS service to escalate privileges.
+        \item \textbf{The vulnerability:} \texttt{iam:PassRole} with \texttt{Resource = "*"} lets a user assign any role (even an admin role) to an AWS service to escalate privileges.
         \item \textbf{Why \Ckv{} catches it:} It inspects every IAM policy directly and flags the unrestricted \texttt{"*"} wildcard.
         \item \textbf{Why \Kics{} misses it:} Its rules only check policies that are already attached to a user or role. Because this policy is defined on its own, KICS skips it.
       \end{itemize}
@@ -433,7 +430,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "en01" {
     {\color{rulegray}\rule{3cm}{0.6pt}}\\[0.35cm]
     {\normalsize Lorenzo Bartalucci}\\[0.45cm]
     {\footnotesize\color{muted}Code, benchmark and results}\\[0.06cm]
-    {\footnotesize\href{https://github.com/LBartalucci/terraform-security-tools-comparison}{\textcolor{ckv}{\texttt{github.com/LBartalucci/terraform-security-tools-comparison}}}}
+    {\footnotesize\href{https://github.com/LBartalucci/iac-security-scanners-comparison}{\textcolor{ckv}{\texttt{github.com/LBartalucci/iac-security-scanners-comparison}}}}
   \end{minipage}
 \end{frame}
 }

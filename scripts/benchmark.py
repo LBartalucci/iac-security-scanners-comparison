@@ -90,9 +90,9 @@ def sanitize_raw_artifacts(raw_dir):
 
     kics_dir = raw_dir / "kics"
     if kics_dir.is_dir():
-        for jf in sorted(kics_dir.glob("*/kics.json")):
+        for jf in sorted(kics_dir.glob("*.json")):
             data = json.loads(jf.read_text(encoding="utf-8-sig"))
-            stem_tf = f"{jf.parent.name}.tf"
+            stem_tf = f"{jf.stem}.tf"
             rel_path = f"benchmark/cases/{stem_tf}"
             data["paths"] = [rel_path]
             for query in data.get("queries", []):
@@ -171,8 +171,7 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
         checkov_json_path.write_text(proc_ckv.stdout, encoding="utf-8")
 
         # 2. Run KICS on the current Terraform file and measure elapsed time
-        case_kics_out = kics_out / stem
-        case_kics_out.mkdir(parents=True, exist_ok=True)
+        kics_json_path = kics_out / f"{stem}.json"
         t1 = time.perf_counter()
         proc_kics = subprocess.run(
             [
@@ -188,9 +187,9 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
                 "-p",
                 f"/workspace/cases/{tf_file.name}",
                 "-o",
-                f"/workspace/results/kics/{stem}",
+                "/workspace/results/kics",
                 "--output-name",
-                "kics",
+                stem,
                 "--report-formats",
                 "json",
                 "--ignore-on-exit",
@@ -207,7 +206,7 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
             raise RuntimeError(
                 f"KICS failed for '{tf_file.name}' (exit {proc_kics.returncode}):\n{proc_kics.stderr}"
             )
-        if not (case_kics_out / "kics.json").is_file():
+        if not kics_json_path.is_file():
             raise RuntimeError(f"KICS did not produce a report for '{tf_file.name}'.")
 
     # Save total scan durations and file count in run-metadata.json
@@ -253,9 +252,9 @@ def load_raw_findings(raw_dir):
     # Extract triggered queries and affected files from each KICS report
     kics_dir = raw_dir / "kics"
     if kics_dir.is_dir():
-        for report_path in sorted(kics_dir.glob("*/kics.json")):
+        for report_path in sorted(kics_dir.glob("*.json")):
             report = json.loads(report_path.read_text(encoding="utf-8-sig"))
-            tf_name = f"{report_path.parent.name}.tf"
+            tf_name = f"{report_path.stem}.tf"
             queries = report.get("queries", []) or []
             findings = []
             for q in queries:

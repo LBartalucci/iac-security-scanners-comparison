@@ -174,8 +174,8 @@ Table 4 shows the total number of alerts generated across the entire 24-file dat
 \toprule
 \textbf{Tool} & \textbf{Targeted} & \textbf{Noise} & \textbf{Total Alerts} & \textbf{SNR} & \textbf{Total Time} & \textbf{Avg Time per File}\\
 \midrule
-Checkov & 28 (28) & 71 (71) & 100 (100) & 28.0\% (28.0\%) & 276.30s & 11.51s\\
-KICS & 20 (145) & 96 (96) & 116 (241) & 17.2\% (60.2\%) & 189.34s & 7.89s\\
+Checkov & 28 (28) & 71 (71) & 100 (100) & 28.0\% (28.0\%) & 122.23s & 5.09s\\
+KICS & 20 (145) & 96 (96) & 116 (241) & 17.2\% (60.2\%) & 163.45s & 6.81s\\
 \bottomrule
 \end{tabular}
 \normalsize
@@ -186,7 +186,7 @@ From Table 4, we can notice three main points:
 \begin{enumerate}
   \item \textbf{High background noise in both tools:} Across the 24 small test files, Checkov triggers 71 background warnings out of 100 total alerts (plus 1 targeted false positive on \texttt{EN-01-fixed.tf}), while KICS triggers 96 background warnings out of 116 unique rule triggers. At the unique-rule level, only 28.0\% of Checkov's alerts and 17.2\% of KICS's alerts are directly about the core security vulnerabilities being tested. In a real project, developers receive several general best-practice reminders even on simple, secure resources.
   \item \textbf{Repeated rule instances in KICS:} For Checkov, every triggered rule appears exactly once per resource (28 unique rules = 28 instances). For KICS, 20 unique targeted rules expand into 145 targeted alert instances (and 241 total instances across the dataset). This jump happens on \texttt{NW-03-vulnerable.tf}, where a single 10-line firewall rule opens all protocols and ports (\texttt{from\_port = 0}, \texttt{to\_port = 0}, \texttt{protocol = "-1"}) to the entire internet (\texttt{0.0.0.0/0}). While Checkov reports 4 targeted rule violations (\texttt{CKV\_AWS\_24}, \texttt{CKV\_AWS\_25}, \texttt{CKV\_AWS\_260}, and \texttt{CKV\_AWS\_277}) out of 6 total alerts on that file, KICS outputs 137 alerts (129 targeted) because query \texttt{381c3f2a} (\emph{``Sensitive Port Is Exposed To Entire Network''}) checks an internal list of 126 sensitive TCP/UDP port entries in a loop and emits 126 separate alerts for the same firewall block. This also artificially inflates KICS's instance-based SNR to 60.2\%.
-  \item \textbf{Comparable execution times:} Scanning all 24 files in isolated Docker containers took 276.30 seconds for Checkov (an average of 11.51 seconds per file) and 189.34 seconds for KICS (7.89 seconds per file). Most of this time comes from starting and stopping 48 separate Docker containers; KICS is faster per container run on this dataset.
+  \item \textbf{Comparable execution times:} Scanning all 24 files in isolated Docker containers took 122.23 seconds for Checkov (an average of 5.09 seconds per file) and 163.45 seconds for KICS (6.81 seconds per file). Most of this time comes from starting and stopping 48 separate Docker containers; Checkov is faster per container run on this dataset.
 \end{enumerate}
 
 \subsection{KICS severity distribution}
@@ -237,7 +237,7 @@ By inspecting the case-by-case results in \texttt{results/normalized/comparison.
 \end{table}
 
 \subsection{Missing companion resources (\texttt{EN-01-vulnerable.tf})}
-In modern versions of the Terraform AWS provider, creating an S3 storage bucket and turning on its encryption are done in two separate code blocks: an \texttt{aws\_s3\_bucket} block and a separate companion block (\texttt{aws\_s3\_bucket\_server\_side\_encryption\_configuration}). In \texttt{EN-01-vulnerable.tf}, the bucket is created without the companion encryption block.
+In modern versions of the Terraform AWS provider~\cite{terraform}, creating an S3 storage bucket and turning on its encryption are done in two separate code blocks: an \texttt{aws\_s3\_bucket} block and a separate companion block (\texttt{aws\_s3\_bucket\_server\_side\_encryption\_configuration}). In \texttt{EN-01-vulnerable.tf}, the bucket is created without the companion encryption block.
 
 Checkov flags this file through rule \texttt{CKV\_AWS\_145} (\emph{``Ensure that S3 buckets are encrypted with KMS by default''}), which checks whether an \texttt{aws\_s3\_bucket} is linked to a KMS encryption block and fails whenever KMS encryption is absent. By contrast, KICS misses the vulnerability completely: when the companion encryption block is left out of the file, KICS does not flag the bucket and remains silent.
 

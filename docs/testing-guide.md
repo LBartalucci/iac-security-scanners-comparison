@@ -1,6 +1,6 @@
 # Testing Guide
 
-This guide explains how to set up the environment, run the benchmark from scratch, inspect individual test cases, and verify the generated results. All commands below should be run from the repository root directory (`terraform-security-tools-comparison/`).
+This guide explains how to set up the environment, run the benchmark from scratch, inspect individual test cases, and verify the generated results. All commands below should be run from the repository root directory (`iac-security-scanners-comparison/`).
 
 ---
 
@@ -15,7 +15,7 @@ Required software:
 
 Optional software:
 - **Terraform CLI** (`v1.17.2` or compatible), needed only if you want to run `terraform fmt` to check HCL formatting. The benchmark script checks that all 24 expected `.tf` files are present, have balanced braces, and contain AWS resource blocks.
-- **LaTeX distribution with `pdflatex`** (such as MiKTeX on Windows or TeX Live on Linux/macOS), needed only if you want to recompile [`docs/report/main.pdf`](report/main.pdf) from [`docs/report/main.tex`](report/main.tex).
+- **LaTeX distribution with `pdflatex`** (such as MiKTeX on Windows or TeX Live on Linux/macOS), needed only if you want to recompile the report ([`docs/report/main.pdf`](report/main.pdf)) or presentation slides ([`docs/presentation/slides.pdf`](presentation/slides.pdf)) from their `.tex` sources.
 
 ---
 
@@ -24,8 +24,8 @@ Optional software:
 ### 2.1 Clone the repository
 
 ```bash
-git clone https://github.com/LBartalucci/terraform-security-tools-comparison.git
-cd terraform-security-tools-comparison
+git clone https://github.com/LBartalucci/iac-security-scanners-comparison.git
+cd iac-security-scanners-comparison
 ```
 
 ### 2.2 Check Python and Docker
@@ -64,23 +64,24 @@ Running [`scripts/benchmark.py`](../scripts/benchmark.py) executes the four stag
 python scripts/benchmark.py
 ```
 
-Clears any previous raw outputs in `results/raw/checkov/` and `results/raw/kics/`, executes all 48 Docker scans across the 24 Terraform cases, writes the new raw JSON reports and timing data to `results/raw/`, and generates the normalized comparison and metric files in `results/normalized/`. Because 48 containers are launched sequentially, a full run takes roughly 7 to 8 minutes on a typical laptop (around 466 seconds in our reference run).
+Clears any previous raw outputs in `results/raw/checkov/` and `results/raw/kics/`, executes all 48 Docker scans across the 24 Terraform cases, writes the new raw JSON reports and timing data to `results/raw/`, and generates the normalized comparison and metric files in `results/normalized/`. Because 48 containers are launched sequentially, a full run takes roughly 4 to 5 minutes on a typical laptop (around 286 seconds in our reference run).
 
-### 3.2 Recomputing results from existing raw outputs
+### 3.2 Command-line options
 
-```bash
-python scripts/benchmark.py --skip-scan
-```
-
-Skips the Docker scanning step (Stage 2) and runs validation, normalization, and metric calculation using the raw JSON files already stored in `results/raw/`. This finishes in less than a second and regenerates all five files in `results/normalized/` while keeping the existing scan timings in `results/raw/run-metadata.json`.
-
-### 3.3 Command-line options
+By default, running `python scripts/benchmark.py` requires no arguments and uses the standard project directories. You can view all optional flags with:
 
 ```bash
 python scripts/benchmark.py --help
 ```
 
-Supported CLI flags: `--skip-scan`, `--cases-dir`, `--expected-path`, `--raw-dir`, `--norm-dir`, `--versions-path`, and `--docker-cmd`.
+Available flags:
+- **`--skip-scan`**: Skips the Docker scanning step (Stage 2) and recomputes the normalized comparison tables and metrics directly from the raw JSON files already stored in `results/raw/`. This finishes in less than a second and regenerates all five files in `results/normalized/` while preserving the existing scan timings in `results/raw/run-metadata.json`.
+- **`--cases-dir <path>`**: Path to the directory containing the `.tf` test files (defaults to `benchmark/cases`).
+- **`--expected-path <path>`**: Path to the ground-truth baseline file (defaults to `benchmark/expected-results.json`).
+- **`--raw-dir <path>`**: Directory where raw Checkov and KICS JSON outputs and `run-metadata.json` are written or read from (defaults to `results/raw`).
+- **`--norm-dir <path>`**: Directory where the normalized comparison and metric files are saved (defaults to `results/normalized`).
+- **`--versions-path <path>`**: Path to the file defining the pinned Checkov and KICS container image tags (defaults to `scripts/docker-versions.env`).
+- **`--docker-cmd <command>`**: Custom name or full path for the Docker executable if `docker` is not on the system `PATH` (defaults to `docker`).
 
 ---
 
@@ -129,7 +130,7 @@ These files store the JSON output produced by both scanners, with local filesyst
 | File / Directory | Format | Description |
 |---|---|---|
 | `results/raw/checkov/<CASE>.json` | JSON (24 files) | Sanitized Checkov JSON report for each `.tf` file. Failed checks appear under `results.failed_checks`, listing `check_id` (e.g., `CKV_AWS_145`), `check_name`, `resource`, and `file_line_range`. Checkov's open-source CLI leaves `"severity": null` when run without a Prisma Cloud API key. |
-| `results/raw/kics/<CASE>/kics.json` | JSON (24 folders) | Sanitized KICS JSON report for each `.tf` file. Triggered rules appear under `queries[]`, including `query_id`, `query_name`, `severity` (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFO`), and the affected `files[]` entries. |
+| `results/raw/kics/<CASE>.json` | JSON (24 files) | Sanitized KICS JSON report for each `.tf` file. Triggered rules appear under `queries[]`, including `query_id`, `query_name`, `severity` (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFO`), and the affected `files[]` entries. |
 | `results/raw/run-metadata.json` | JSON | Stores the UTC execution timestamp (`generated_at`), the relative cases path (`benchmark/cases`), the number of scanned Terraform files (`24`), and the total execution time in seconds for Checkov (`checkov_seconds_total`) and KICS (`kics_seconds_total`). |
 
 ### 5.2 Normalized outputs (`results/normalized/`)
@@ -152,8 +153,8 @@ Once the script completes, open [`results/normalized/metrics.md`](../results/nor
 
 | Tool | TP (Detected) | FN (Missed) | TN (Clean) | FP (False alarms) | Precision | Recall | F1-score | FPR | FNR | Avg time / file |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Checkov** (`3.4.5`) | 10 / 10 | 0 / 10 | 13 / 14 | 1 / 14 | 90.9% | 100.0% | 95.2% | 7.1% | 0.0% | 11.51s |
-| **KICS** (`2.2.1`) | 8 / 10 | 2 / 10 | 14 / 14 | 0 / 14 | 100.0% | 80.0% | 88.9% | 0.0% | 20.0% | 7.89s |
+| **Checkov** (`3.4.5`) | 10 / 10 | 0 / 10 | 13 / 14 | 1 / 14 | 90.9% | 100.0% | 95.2% | 7.1% | 0.0% | 5.09s |
+| **KICS** (`2.2.1`) | 8 / 10 | 2 / 10 | 14 / 14 | 0 / 14 | 100.0% | 80.0% | 88.9% | 0.0% | 20.0% | 6.81s |
 
 Key observations from these results:
 - **Checkov (`10/10` TP, `1` FP):** Detects all 10 vulnerable configurations (`100.0%` recall), including `EN-01-vulnerable.tf` (via `CKV_AWS_145`) and `ID-02-vulnerable.tf` (via its permissions-management check `CKV_AWS_289` and restrictable-wildcard-resource check `CKV_AWS_355`). It produces 1 false positive on `EN-01-fixed.tf` because `CKV_AWS_145` requires KMS encryption (`aws:kms`) and flags buckets configured with standard `AES256`.
@@ -173,9 +174,11 @@ When all files are properly formatted, the command exits with status code `0` an
 
 ---
 
-## 8. Optional: Building the PDF Report from Source
+## 8. Optional: Building the PDF Report and Presentation from Source
 
-The pre-compiled final report is already included at [`docs/report/main.pdf`](report/main.pdf). If you modify the LaTeX source file ([`docs/report/main.tex`](report/main.tex)) and want to rebuild the PDF from scratch, make sure a LaTeX distribution providing `pdflatex` (such as MiKTeX) is installed and close `main.pdf` in any PDF viewer so the file is not locked.
+Both the pre-compiled final report ([`docs/report/main.pdf`](report/main.pdf)) and presentation slides ([`docs/presentation/slides.pdf`](presentation/slides.pdf)) are already included in the repository. If you modify their LaTeX sources and want to rebuild the PDFs from scratch, make sure a LaTeX distribution providing `pdflatex` (such as MiKTeX) is installed and close the target `.pdf` file in any PDF viewer beforehand so it is not locked.
+
+### 8.1 Building the project report ([`docs/report/main.tex`](report/main.tex))
 
 **Windows (Command Prompt or PowerShell):**
 ```powershell
@@ -187,4 +190,18 @@ powershell -ExecutionPolicy Bypass -File .\docs\report\build-report.ps1
 cd docs/report
 pdflatex -interaction=nonstopmode -halt-on-error main.tex
 pdflatex -interaction=nonstopmode -halt-on-error main.tex
+```
+
+### 8.2 Building the project presentation ([`docs/presentation/slides.tex`](presentation/slides.tex))
+
+**Windows (Command Prompt or PowerShell):**
+```powershell
+powershell -ExecutionPolicy Bypass -File .\docs\presentation\build-slides.ps1
+```
+
+**Linux / macOS (or manual compilation with `pdflatex` on `PATH`):**
+```bash
+cd docs/presentation
+pdflatex -interaction=nonstopmode -halt-on-error slides.tex
+pdflatex -interaction=nonstopmode -halt-on-error slides.tex
 ```

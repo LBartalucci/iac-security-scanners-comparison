@@ -731,8 +731,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "inline_policy/Statement[?(@/Effect == Allow)]/Action[*]",
                         "policy/Statement[?(@/Effect == Allow)]/Action[*]",
+                        "inline_policy/Statement[?(@/Effect == Allow)]/Action[*]",
                         "statement[?(@/effect == Allow)]/actions[*]"
                     ]
                 },

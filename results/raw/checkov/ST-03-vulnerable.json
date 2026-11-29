@@ -176,8 +176,8 @@
                     },
                     "evaluated_keys": [
                         "replication_configuration/rules/*/status",
-                        "rule/*/status",
-                        "resource_type"
+                        "resource_type",
+                        "rule/*/status"
                     ]
                 },
                 "code_block": [
@@ -241,8 +241,8 @@
                     },
                     "evaluated_keys": [
                         "resource_type",
-                        "block_public_policy",
-                        "block_public_acls"
+                        "block_public_acls",
+                        "block_public_policy"
                     ]
                 },
                 "code_block": [
@@ -305,8 +305,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "logging",
-                        "resource_type"
+                        "resource_type",
+                        "logging"
                     ]
                 },
                 "code_block": [
@@ -369,9 +369,9 @@
                         }
                     },
                     "evaluated_keys": [
+                        "versioning/enabled",
                         "versioning_configuration/status",
-                        "resource_type",
-                        "versioning/enabled"
+                        "resource_type"
                     ]
                 },
                 "code_block": [
@@ -498,8 +498,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm",
                         "resource_type",
+                        "server_side_encryption_configuration/rule/apply_server_side_encryption_by_default/sse_algorithm",
                         "rule/apply_server_side_encryption_by_default/sse_algorithm"
                     ]
                 },

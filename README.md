@@ -79,8 +79,8 @@ When executed, `scripts/benchmark.py` runs each tool in isolation on the 24 Terr
 
 | Tool | TP (Vulnerable detected) | FN (Missed) | TN (Clean controls) | FP (False alarms) | Precision | Recall | F1-score | FPR | FNR | Avg time / file |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Checkov** (`3.4.5`) | 10 / 10 | 0 / 10 | 13 / 14 | 1 / 14 | 90.9% | 100.0% | 95.2% | 7.1% | 0.0% | 11.51s |
-| **KICS** (`2.2.1`) | 8 / 10 | 2 / 10 | 14 / 14 | 0 / 14 | 100.0% | 80.0% | 88.9% | 0.0% | 20.0% | 7.89s |
+| **Checkov** (`3.4.5`) | 10 / 10 | 0 / 10 | 13 / 14 | 1 / 14 | 90.9% | 100.0% | 95.2% | 7.1% | 0.0% | 5.09s |
+| **KICS** (`2.2.1`) | 8 / 10 | 2 / 10 | 14 / 14 | 0 / 14 | 100.0% | 80.0% | 88.9% | 0.0% | 20.0% | 6.81s |
 
 The experiment highlights three main findings (discussed in detail in the final report in [`docs/report/`](docs/report/)):
 

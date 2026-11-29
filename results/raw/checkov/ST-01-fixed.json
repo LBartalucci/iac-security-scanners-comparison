@@ -85,8 +85,8 @@
                     },
                     "evaluated_keys": [
                         "rule/*/status",
-                        "replication_configuration/rules/*/status",
-                        "resource_type"
+                        "resource_type",
+                        "replication_configuration/rules/*/status"
                     ]
                 },
                 "code_block": [
@@ -149,8 +149,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "resource_type",
-                        "logging"
+                        "logging",
+                        "resource_type"
                     ]
                 },
                 "code_block": [
@@ -214,8 +214,8 @@
                     },
                     "evaluated_keys": [
                         "versioning_configuration/status",
-                        "versioning/enabled",
-                        "resource_type"
+                        "resource_type",
+                        "versioning/enabled"
                     ]
                 },
                 "code_block": [
@@ -278,8 +278,8 @@
                         }
                     },
                     "evaluated_keys": [
-                        "lifecycle_rule",
-                        "resource_type"
+                        "resource_type",
+                        "lifecycle_rule"
                     ]
                 },
                 "code_block": [
