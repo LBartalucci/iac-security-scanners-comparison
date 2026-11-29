@@ -1,0 +1,441 @@
+% Experimental Comparison of Checkov and KICS -- presentation deck
+% Build: powershell -File docs/presentation/build-slides.ps1
+% Speaker notes are embedded with \note{}; to render them, add
+%   \setbeameroption{show notes on second screen=right}
+% to the preamble.
+
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sfdefault,lf]{FiraSans}
+\usepackage{inconsolata}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,
+  swatch legend/.style={legend image code/.code={\draw[##1, draw=none] (0cm,-0.1cm) rectangle (0.25cm,0.1cm);}}}
+
+% ---------------------------------------------------------------- palette
+\definecolor{ink}{HTML}{1F2328}
+\definecolor{muted}{HTML}{6B7280}
+\definecolor{rulegray}{HTML}{D0D4DA}
+\definecolor{codebg}{HTML}{F5F6F8}
+\definecolor{ckv}{HTML}{1F5FA8}    % Checkov
+\definecolor{kics}{HTML}{D9822B}   % KICS
+\definecolor{good}{HTML}{2E7D32}
+\definecolor{bad}{HTML}{C62828}
+
+% ---------------------------------------------------------------- theme
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=ink}
+\setbeamercolor{alerted text}{fg=ckv}
+\setbeamercolor{itemize item}{fg=muted}
+\setbeamercolor{itemize subitem}{fg=muted}
+\setbeamertemplate{itemize item}{\raisebox{0.15em}{\scriptsize$\blacksquare$}}
+\setbeamertemplate{itemize subitem}{--}
+\setbeamerfont{itemize/enumerate subbody}{size=\small}
+
+\makeatletter
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.3cm}%
+  \hspace*{-0.05cm}{\usebeamerfont{frametitle}\color{ink}\bfseries\insertframetitle}\par
+  \ifx\insertframesubtitle\@empty\else
+    \vspace*{0.08cm}{\small\color{muted}\insertframesubtitle}\par
+  \fi
+  \vspace*{0.12cm}{\color{rulegray}\rule{\linewidth}{0.4pt}}%
+}
+\makeatother
+\setbeamerfont{frametitle}{size=\Large}
+\setbeamertemplate{footline}{%
+  \hspace*{0.6cm}{\tiny\color{muted}Checkov vs KICS \,\textperiodcentered\, Terraform IaC security}%
+  \hfill{\tiny\color{muted}\insertframenumber\,/\,\inserttotalframenumber}\hspace*{0.6cm}%
+  \vspace*{0.3cm}}
+\setbeamersize{text margin left=0.9cm,text margin right=0.9cm}
+\setlength{\parskip}{0pt}
+
+% ---------------------------------------------------------------- helpers
+\newcommand{\Ckv}{\textcolor{ckv}{\textbf{Checkov}}}
+\newcommand{\Kics}{\textcolor{kics}{\textbf{KICS}}}
+\newcommand{\stat}[2]{{\Huge\bfseries\color{#1}#2}}
+\newcommand{\lbl}[1]{{\footnotesize\color{muted}#1}}
+\newcommand{\takeaway}[1]{%
+  \vspace{0.25cm}{\color{rulegray}\rule{\linewidth}{0.4pt}}\\[0.12cm]
+  {\small #1}}
+\newcommand{\fn}[1]{\par\vfill{\scriptsize\color{muted}#1}\par\vspace{0.05cm}}
+\newcommand{\yes}{\textcolor{good}{\textbf{\checkmark}}}
+\newcommand{\no}{\textcolor{bad}{\textbf{$\times$}}}
+
+\lstdefinelanguage{HCL}{
+  morekeywords={resource,rule,ingress,apply_server_side_encryption_by_default},
+  morestring=[b]",
+  sensitive=true,
+  morecomment=[l]{\#},
+}
+\lstset{
+  language=HCL,
+  basicstyle=\ttfamily\scriptsize\color{ink},
+  keywordstyle=\color{ckv}\bfseries,
+  stringstyle=\color{good!70!black},
+  commentstyle=\color{muted}\itshape,
+  backgroundcolor=\color{codebg},
+  frame=none,
+  xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=2pt, belowskip=2pt,
+  columns=fullflexible, keepspaces=true,
+  showstringspaces=false,
+  escapeinside={(*@}{@*)},
+}
+\newcommand{\hl}[1]{\colorbox{bad!15}{#1}}
+
+% ---------------------------------------------------------------- metadata
+\title{Experimental Comparison of Checkov and KICS}
+\subtitle{Security Misconfiguration Detection in Terraform Infrastructure-as-Code}
+\author{Lorenzo Bartalucci}
+\date{ICT Risk Assessment}
+
+\begin{document}
+
+% ================================================================ 1
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \vspace*{1.6cm}
+  \hspace*{0.2cm}\begin{minipage}{0.85\linewidth}
+    {\color{muted}\small ICT Risk Assessment}\\[0.5cm]
+    {\fontsize{26}{30}\selectfont\bfseries Experimental Comparison\\[0.1cm] of \textcolor{ckv}{Checkov} and \textcolor{kics}{KICS}}\\[0.45cm]
+    {\large\color{muted}Security misconfiguration detection in\\Terraform Infrastructure-as-Code}\\[0.9cm]
+    {\color{rulegray}\rule{3cm}{0.6pt}}\\[0.3cm]
+    {\normalsize Lorenzo Bartalucci}
+  \end{minipage}
+\end{frame}
+}
+% ================================================================ 2
+\begin{frame}{Infrastructure-as-Code makes misconfigurations repeatable}
+  \framesubtitle{Why static analysis of Terraform matters}
+  \vspace{0.45cm}
+  \begin{itemize}\setlength{\itemsep}{0.6cm}
+    \item \textbf{Declarative cloud:} Terraform defines AWS resources in versioned \texttt{.tf} files that teams review, reuse and copy.
+    \item \textbf{One mistake, many environments:} A single insecure setting, such as a public S3 bucket or a firewall open to the entire internet gets replicated into every environment deployed from that code.
+    \item \textbf{Catching flaws before deployment:} Static scanners inspect the configuration files before any cloud resources are created, catching vulnerabilities during code review rather than in production.
+  \end{itemize}
+\end{frame}
+% ================================================================ 3
+\begin{frame}{A scanner can fail in two ways}
+  \framesubtitle{Problem statement and research goal}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.47\textwidth}
+      {\large\bfseries\color{bad}False negative}\\[0.15cm]
+      A real vulnerability passes the scan and is deployed without any warning.\\[0.1cm]
+      \lbl{\textbf{Cost:} exposure in production.}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      {\large\bfseries\color{kics}False positive and noise}\\[0.15cm]
+      Correct code is flagged and real issues are buried among best-practice warnings.\\[0.1cm]
+      \lbl{\textbf{Cost:} alert fatigue, and teams start ignoring the scanner.}
+    \end{column}
+  \end{columns}
+  \vspace{0.5cm}
+  {\color{rulegray}\rule{\linewidth}{0.4pt}}\\[0.15cm]
+  \textbf{Goal:} An empirical comparison of \Ckv{} and \Kics{} on a controlled benchmark of 24 AWS Terraform files, measuring:
+  \begin{itemize}
+    \item detection accuracy against a ground truth
+    \item where and why the two engines disagree
+    \item how much background noise each one produces
+  \end{itemize}
+\end{frame}
+% ================================================================ 4
+\begin{frame}{Tools under test and dataset design}
+  \vspace{0.2cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.44\textwidth}
+      {\color{ckv}\bfseries Checkov \texttt{3.4.5}}\\[0.05cm]
+      {\small Python. Per-resource attribute checks plus a resource graph for cross-block checks.}\\[0.4cm]
+      {\color{kics}\bfseries KICS \texttt{2.2.1}}\\[0.05cm]
+      {\small Go. Parses Terraform and runs OPA Rego queries. Each finding has one of five severities, from \texttt{CRITICAL} to \texttt{INFO}.}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \small\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}l r r r r@{}}
+        \toprule
+        Category & Vuln. & Fixed & Benign & Files \\
+        \midrule
+        Public storage      & 3 & 3 & 1 & 7 \\
+        Encryption at rest  & 2 & 2 & 1 & 5 \\
+        IAM permissions     & 2 & 2 & 1 & 5 \\
+        Network exposure    & 3 & 3 & 1 & 7 \\
+        \midrule
+        \textbf{Total}      & \textbf{10} & \textbf{10} & \textbf{4} & \textbf{24} \\
+        \bottomrule
+      \end{tabular}\\[0.3cm]
+      {\footnotesize\color{muted}Each \texttt{*-vulnerable.tf} has a remediated \texttt{*-fixed.tf} twin. The \texttt{BC-*} files are benign controls.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 5
+\begin{frame}{Execution Pipeline and Evaluation Methods}
+  \framesubtitle{\texttt{scripts/benchmark.py}}
+  \vspace{0.15cm}
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.45cm,
+      box/.style={draw=rulegray, rounded corners=2pt, minimum height=0.95cm, text width=2.15cm, align=center, font=\scriptsize},
+      >={Stealth[length=5pt]}]
+    \node[box] (a) {\textbf{24} \texttt{.tf} files};
+    \node[box, right=of a] (b) {Isolated Docker\\containers\\(\textbf{48} scans)};
+    \node[box, right=of b] (c) {JSON output\\for each scan};
+    \node[box, right=of c] (d) {match with\\\texttt{expected-results}\\\texttt{.json}};
+    \node[box, right=of d, draw=ckv, text=ckv] (e) {\textbf{TP / FP / TN / FN}\\P, R, F1, SNR};
+    \foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[->, color=muted] (\x) -- (\y);
+  \end{tikzpicture}
+  \vspace{0.45cm}
+  \raggedright
+  \begin{itemize}\setlength{\itemsep}{0.2cm}
+    \item \textbf{One file per container:} Vulnerable/fixed twins share resource names, so each file is scanned on its own to avoid collisions and keep runs independent.
+    \item \textbf{File-level classification:} A file counts as \emph{positive} if at least one expected rule fires. This keeps the comparison fair even though the two tools split rules differently.
+    \item \textbf{Signal-to-noise ratio (SNR) = targeted alerts\,/\,all alerts}. Separates the intended finding from best-practice warnings.
+  \end{itemize}
+\end{frame}
+% ================================================================ 6
+\begin{frame}{Recall and precision results}
+  \vspace{0.1cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \small
+      \begin{tabular}{@{}l c c c c@{}}
+        \toprule
+        & TP & FN & TN & FP \\
+        \midrule
+        \Ckv & 10 & \textbf{0} & 13 & \textcolor{bad}{\textbf{1}} \\
+        \Kics & 8 & \textcolor{bad}{\textbf{2}} & 14 & \textbf{0} \\
+        \bottomrule
+      \end{tabular}\\[0.35cm]
+      \begin{tabular}{@{}l c c c@{}}
+        \toprule
+        & Precision & Recall & F1 \\
+        \midrule
+        \Ckv & 90.9\% & \textbf{100.0\%} & \textbf{95.2\%} \\
+        \Kics & \textbf{100.0\%} & 80.0\% & 88.9\% \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[
+            ybar, width=6.6cm, height=4.0cm,
+            bar width=9pt, ymin=70, ymax=104,
+            symbolic x coords={Precision,Recall,F1}, xtick=data,
+            ytick={70,80,90,100}, yticklabels={70\%,80\%,90\%,100\%},
+            tick label style={font=\scriptsize, color=muted},
+            axis line style={rulegray}, axis x line*=bottom, axis y line*=left,
+            major tick style={draw=none},
+            ymajorgrids, grid style={rulegray!60},
+            enlarge x limits=0.25,
+            legend style={draw=none, font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2},
+            swatch legend,
+          ]
+          \addplot[fill=ckv, draw=none] coordinates {(Precision,90.9) (Recall,100) (F1,95.2)};
+          \addplot[fill=kics, draw=none] coordinates {(Precision,100) (Recall,80) (F1,88.9)};
+          \legend{Checkov, KICS}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \takeaway{\Ckv{}: every vulnerability, one false alarm. \quad \Kics{}: zero false alarms, 2 of 10 missed.}
+  \par\vfill{\fontsize{6.5}{8}\selectfont\color{muted}Average execution time per container: KICS 7.89\,s, Checkov 11.51\,s.}\par\vspace{0.05cm}
+\end{frame}
+
+% ================================================================ 7
+\begin{frame}{Coverage by category and background noise}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \lbl{Vulnerable cases detected}\\[0.1cm]
+      \small
+      \begin{tabular}{@{}l c c@{}}
+        \toprule
+        Category & \Ckv & \Kics \\
+        \midrule
+        Public storage     & 3/3 & 3/3 \\
+        Network exposure   & 3/3 & 3/3 \\
+        Encryption at rest & 2/2 & \textcolor{bad}{\textbf{1/2}} \\
+        IAM permissions    & 2/2 & \textcolor{bad}{\textbf{1/2}} \\
+        \bottomrule
+      \end{tabular}\\[0.3cm]
+      {\footnotesize Both tools found every storage and network case. Disagreements fall in \textbf{encryption} and \textbf{IAM}.}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \lbl{Rule-level SNR}\\[0.3cm]
+      \stat{ckv}{28.0\%}\\[0.05cm]
+      {\footnotesize Checkov \,\textperiodcentered\, 28 targeted, 71 noise rules}\\[0.4cm]
+      \stat{kics}{17.2\%}\\[0.05cm]
+      {\footnotesize KICS \,\textperiodcentered\, 20 targeted, 96 noise rules}
+    \end{column}
+  \end{columns}
+  \takeaway{Most alerts are best-practice warnings: 3/4 for Checkov and 5/6 for KICS.}
+\end{frame}
+% ================================================================ 8
+\begin{frame}[fragile]{KICS alert volume and severity filtering}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.43\textwidth}
+      \lbl{\texttt{NW-03-vulnerable.tf}}
+\begin{lstlisting}
+resource "aws_security_group" "nw03" {
+  ingress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+\end{lstlisting}
+      \vspace{0.15cm}
+      \stat{kics}{137}\, {\small KICS findings}\quad {\large\bfseries\color{ckv}6}\, {\small Checkov}\\[0.1cm]
+      {\footnotesize\textbf{126} come from a single query, \emph{Sensitive Port Is Exposed To Entire Network}, which fires once for each port in its list.}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \lbl{KICS findings by severity in all 24 files}\\[-0.05cm]
+      \begin{tikzpicture}
+        \begin{axis}[
+            xbar stacked, width=7.2cm, height=4.0cm,
+            bar width=8pt, xmin=0, xmax=150,
+            symbolic y coords={INFO,LOW,MEDIUM,HIGH,CRITICAL}, ytick=data,
+            xtick={0,50,100,150}, xticklabels={0,50,100,150},
+            tick label style={font=\scriptsize, color=muted},
+            axis line style={rulegray}, axis y line*=left, axis x line*=bottom,
+            major tick style={draw=none},
+            xmajorgrids, grid style={rulegray!60},
+            enlarge y limits=0.15,
+            legend style={draw=none, font=\scriptsize, at={(0.98,0.04)}, anchor=south east},
+            swatch legend,
+          ]
+          \addplot[fill=kics, draw=none] coordinates {(0,INFO) (0,LOW) (7,MEDIUM) (136,HIGH) (2,CRITICAL)};
+          \addplot[fill=rulegray, draw=none] coordinates {(45,INFO) (29,LOW) (21,MEDIUM) (1,HIGH) (0,CRITICAL)};
+          \legend{targeted, noise}
+        \end{axis}
+      \end{tikzpicture}\\[0.05cm]
+      {\footnotesize Every targeted finding is rated \texttt{MEDIUM} or higher. Gating at \texttt{MEDIUM} removes 74 of 96 noise alerts (77\%) and loses no true finding.}
+    \end{column}
+  \end{columns}
+\end{frame}
+% ================================================================ 9
+\begin{frame}[fragile]{KICS miss: unassigned IAM policy}
+  \framesubtitle{Case \texttt{ID-02-vulnerable}: \Ckv{} detected, \Kics{} silent}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.45\textwidth}
+\begin{lstlisting}
+resource "aws_iam_policy" "id02" {
+  name = "ict-risk-id02-passrole"
+  policy = jsonencode({
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "iam:PassRole"
+      (*@\hl{Resource = "*"}@*)
+    }]
+  })
+}
+\end{lstlisting}
+      \vspace{0.12cm}
+      {\footnotesize\color{muted}The fix replaces \texttt{"*"} with one specific role.}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \begin{itemize}\setlength{\itemsep}{0.24cm}
+        \item \textbf{The vulnerability:} \texttt{iam:PassRole} with \texttt{Resource = "*"} lets a user assign any role (even an admin role) to a AWS service to escalate privileges.
+        \item \textbf{Why \Ckv{} catches it:} It inspects every IAM policy directly and flags the unrestricted \texttt{"*"} wildcard.
+        \item \textbf{Why \Kics{} misses it:} Its rules only check policies that are already attached to a user or role. Because this policy is defined on its own, KICS skips it.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+% ================================================================ 10
+\begin{frame}[fragile]{Why the tools disagreed on S3 bucket encryption}
+  \framesubtitle{Case pair \texttt{EN-01}: no encryption settings vs standard \texttt{AES256} encryption}
+  \vspace{0.08cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.31\textwidth}
+      \lbl{\texttt{EN-01-vulnerable.tf}}
+\begin{lstlisting}
+resource "aws_s3_bucket" "en01" {
+  bucket = "...-unencrypted"
+}
+\end{lstlisting}
+      \vspace{0.08cm}
+      {\small \Ckv{} \yes{} TP \qquad \Kics{} \no{} FN}
+    \end{column}
+    \begin{column}{0.66\textwidth}
+      \lbl{\texttt{EN-01-fixed.tf}}
+\begin{lstlisting}[basicstyle=\ttfamily\tiny\color{ink}]
+resource "aws_s3_bucket" "en01" { ... }
+resource "aws_s3_bucket_server_side_encryption_configuration" "en01" {
+  bucket = aws_s3_bucket.en01.id
+  rule { apply_server_side_encryption_by_default {
+    (*@\hl{sse\_algorithm = "AES256"}@*)
+  } }
+}
+\end{lstlisting}
+      \vspace{0.08cm}
+      {\small \Ckv{} \no{} FP \qquad \Kics{} \yes{} TN}
+    \end{column}
+  \end{columns}
+  \vspace{0.12cm}
+  \begin{itemize}\setlength{\itemsep}{0.1cm}
+    \item \textbf{\Kics{} missed the flawed file:} It only checks encryption settings when an encryption block exists; when the block is omitted completely, it stays silent.
+    \item \textbf{\Ckv{} flagged both files:} Its rule \texttt{CKV\_AWS\_145} requires custom KMS keys (\texttt{aws:kms}) on every bucket and rejects standard \texttt{AES256} encryption. This strict KMS rule let Checkov catch the unencrypted bucket, but also caused its only false alarm on the fixed file.
+  \end{itemize}
+\end{frame}
+% ================================================================ 11
+\begin{frame}{Conclusions and limitations}
+  \vspace{0.25cm}
+  {\large\bfseries Neither tool is strictly better: using both together is the best choice.}\\[0.3cm]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.47\textwidth}
+      \Ckv{} achieves 100\% recall and 90.9\% precision, catching every flaw at the cost of stricter rules and unfiltered warnings.
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \Kics{} achieves 100\% precision and 80.0\% recall, avoiding false alarms and filtering noise by severity.
+    \end{column}
+  \end{columns}
+  \vspace{0.7cm}
+  {\large\bfseries Main limitations}\\[0.28cm]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.30\textwidth}
+      {\bfseries\strut Small test set}\\[0.08cm]
+      {\small\color{ink!85}24 AWS files in total, where one missed flaw shifts recall by 10\%.}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      {\bfseries\strut Single-file scope}\\[0.08cm]
+      {\small\color{ink!85}Isolated \texttt{.tf} files, with no multi-file modules or shared variables.}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      {\bfseries\strut No live cloud environment}\\[0.08cm]
+      {\small\color{ink!85}Static offline checks cannot see AWS runtime defaults or live cloud changes.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 12
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \vspace*{1.5cm}
+  \hspace*{0.2cm}\begin{minipage}{0.88\linewidth}
+    {\color{muted}\small ICT Risk Assessment \,\textperiodcentered\, Experimental Comparison of Checkov and KICS}\\[0.55cm]
+    {\fontsize{26}{30}\selectfont\bfseries Thank you for\\[0.08cm] your attention}\\[0.85cm]
+    {\color{rulegray}\rule{3cm}{0.6pt}}\\[0.35cm]
+    {\normalsize Lorenzo Bartalucci}\\[0.45cm]
+    {\footnotesize\color{muted}Code, benchmark and results}\\[0.06cm]
+    {\footnotesize\href{https://github.com/LBartalucci/terraform-security-tools-comparison}{\textcolor{ckv}{\texttt{github.com/LBartalucci/terraform-security-tools-comparison}}}}
+  \end{minipage}
+\end{frame}
+}
+
+\end{document}

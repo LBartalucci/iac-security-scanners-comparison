@@ -42,13 +42,14 @@ A complete description of all 24 test cases, what each vulnerability does, and h
 │   └── normalized/
 └── docs/
     ├── testing-guide.md
-    └── report/
+    ├── report/
+    └── presentation/
 ```
 
 - **`benchmark/`**: Contains the 24 Terraform test configurations (`cases/`), a detailed explanation of each test case ([`TEST-CASES.md`](benchmark/TEST-CASES.md)), and the ground-truth baseline ([`expected-results.json`](benchmark/expected-results.json)) with the expected rule IDs and risk descriptions.
 - **`scripts/`**: Contains the Python 3 benchmark script ([`benchmark.py`](scripts/benchmark.py)) and the pinned Docker image tags ([`docker-versions.env`](scripts/docker-versions.env)).
 - **`results/`**: Stores the raw JSON outputs from Checkov and KICS along with scan duration metadata (`raw/`), and the normalized comparisons and metric tables in Markdown, CSV, and JSON formats (`normalized/`).
-- **`docs/`**: Contains the testing guide ([`testing-guide.md`](docs/testing-guide.md)) and the final project report source and PDF (`report/`).
+- **`docs/`**: Contains the testing guide ([`testing-guide.md`](docs/testing-guide.md)), the final project report source and PDF ([`report/`](docs/report/)), and the project presentation slides source and PDF ([`presentation/`](docs/presentation/)).
 
 ---
 
