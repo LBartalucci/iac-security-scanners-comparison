@@ -2,6 +2,7 @@ import argparse
 import csv
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -115,7 +116,16 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
             "Make sure Docker is running or pass '--skip-scan' to use existing raw files."
         )
 
-    # Clear old raw outputs before starting a new scan
+    # Ensure docker is reachable before deleting existing raw reports
+    daemon_check = subprocess.run(
+        [docker_cmd, "info"], capture_output=True, text=True, check=False
+    )
+    if daemon_check.returncode != 0:
+        raise RuntimeError(
+            "Docker daemon is not running or not reachable. "
+            "Start Docker or pass '--skip-scan' to use existing raw files."
+        )
+
     checkov_out = raw_dir / "checkov"
     kics_out = raw_dir / "kics"
     if checkov_out.exists():
@@ -133,6 +143,13 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
     kics_seconds = 0.0
     cases_abs = str(cases_dir.resolve())
     raw_abs = str(raw_dir.resolve())
+
+    # On Linux, pass host UID:GID so KICS doesn't write root-owned files into results/raw
+    kics_user_args = (
+        ["--user", f"{os.getuid()}:{os.getgid()}"]
+        if sys.platform.startswith("linux") and hasattr(os, "getuid")
+        else []
+    )
 
     for tf_file in tf_files:
         stem = tf_file.stem
@@ -178,6 +195,7 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
                 docker_cmd,
                 "run",
                 "--rm",
+                *kics_user_args,
                 "--volume",
                 f"{cases_abs}:/workspace/cases:ro",
                 "--volume",
@@ -368,12 +386,10 @@ def normalize_results(expected_path, raw_dir, norm_dir):
             rec["RiskProfile"] = case["risk_profile"]
         records.append(rec)
 
-    # Save full normalized data as JSON
     (norm_dir / "comparison.json").write_text(
         json.dumps(records, indent=2) + "\n", encoding="utf-8"
     )
 
-    # Save tabular summary as CSV
     csv_fields = [
         "Id",
         "Type",
@@ -507,7 +523,6 @@ def build_metrics(records, raw_dir, norm_dir):
         tn_ben = sum(1 for r in ben if r[status_prop] == "clean")
         tn = tn_corr + tn_ben
 
-        # Standard classification formulas
         precision = round(tp / (tp + fp), 4) if (tp + fp) > 0 else None
         recall = round(tp / len(vuln), 4) if vuln else None
         f1 = (

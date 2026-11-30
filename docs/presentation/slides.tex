@@ -348,7 +348,7 @@ resource "aws_iam_policy" "id02" {
       \begin{itemize}\setlength{\itemsep}{0.24cm}
         \item \textbf{The vulnerability:} \texttt{iam:PassRole} with \texttt{Resource = "*"} lets a user assign any role (even an admin role) to an AWS service to escalate privileges.
         \item \textbf{Why \Ckv{} catches it:} It inspects every IAM policy directly and flags the unrestricted \texttt{"*"} wildcard.
-        \item \textbf{Why \Kics{} misses it:} Its rules only check policies that are already attached to a user or role. Because this policy is defined on its own, KICS skips it.
+        \item \textbf{Why \Kics{} misses it:} Its \texttt{PassRole} rules only check policies that are already attached to a user or role. Because this policy is defined on its own, KICS skips it.
       \end{itemize}
     \end{column}
   \end{columns}
