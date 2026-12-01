@@ -390,9 +390,40 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "en01" {
   \end{itemize}
 \end{frame}
 % ================================================================ 11
+\begin{frame}{Risk analysis and before/after remediation}
+  \framesubtitle{Security impact of findings, missed flaws and applied fixes}
+  \vspace{0.12cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      \lbl{CIA impact across the 10 vulnerable cases}\\[0.1cm]
+      \scriptsize\setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{@{}l l c c@{}}
+        \toprule
+        Impact & Cases & \Ckv & \Kics \\
+        \midrule
+        Critical (C/I/A) & \texttt{ST-03}, \texttt{ID-01}, \texttt{NW-03} & 3/3 & 3/3 \\
+        High (C/I/A)     & \texttt{ST-01}, \texttt{EN-02}, \texttt{NW-01/02} & 4/4 & 4/4 \\
+        High (C, I)      & \texttt{ID-02} (\texttt{iam:PassRole}) & \yes & \no\,{\tiny FN} \\
+        Medium (C)       & \texttt{EN-01} (missing S3 SSE) & \yes & \no\,{\tiny FN} \\
+        \bottomrule
+      \end{tabular}\\[0.22cm]
+      {\footnotesize\color{muted}\texttt{EN-01} runtime exposure is mitigated by AWS default \texttt{SSE-S3} encryption; \texttt{ID-02} leaves an active privilege-escalation risk.}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \lbl{Before vs after applying fixes}\\[0.12cm]
+      \begin{itemize}\setlength{\itemsep}{0.18cm}
+        \item {\footnotesize\textbf{Fixes verified:} Targeted alerts drop to \texttt{0} on 9/10 \Ckv{} pairs and all 8 detected \Kics{} pairs (\texttt{NW-03}: $137 \to 6$ KICS alerts).}
+        \item {\footnotesize\textbf{Missed flaw cost:} KICS missing \texttt{ID-02} lets an escalation policy pass review silently.}
+        \item {\footnotesize\textbf{False alarm cost:} Checkov's \texttt{EN-01-fixed} KMS flag causes no exposure and is solved via rule suppression.}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \takeaway{For single-tool risk assessment, \Ckv{} is more reliable (zero missed flaws, especially \texttt{ID-02}).}
+\end{frame}
+% ================================================================ 12
 \begin{frame}{Conclusions and limitations}
   \vspace{0.25cm}
-  {\large\bfseries Neither tool is strictly better: using both together is the best choice.}\\[0.3cm]
+  {\large\bfseries \Ckv{} is safer as a single gate; using both tools together is optimal.}\\[0.3cm]
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.47\textwidth}
       \Ckv{} achieves 100\% recall and 90.9\% precision, catching every flaw at the cost of stricter rules and unfiltered warnings.
@@ -419,7 +450,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "en01" {
   \end{columns}
 \end{frame}
 
-% ================================================================ 12
+% ================================================================ 13
 {
 \setbeamertemplate{footline}{}
 \begin{frame}[plain]

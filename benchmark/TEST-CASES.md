@@ -20,7 +20,7 @@ In addition, there are four **benign control cases (`BC-01.tf` to `BC-04.tf`)** 
 Amazon S3 buckets are private by default, but they can accidentally be exposed to the internet in three different ways: through legacy Access Control Lists (ACLs), disabled public-access blocks, or overly permissive bucket policies.
 
 ### `ST-01`: Public S3 Bucket via ACL
-- **Vulnerable (`ST-01-vulnerable.tf`)**: Creates an S3 bucket (`aws_s3_bucket`) and attaches an `aws_s3_bucket_acl` resource with `acl = "public-read"`. This allows anyone on the internet to list and read files in the bucket.
+- **Vulnerable (`ST-01-vulnerable.tf`)**: Creates an S3 bucket (`aws_s3_bucket`) and attaches an `aws_s3_bucket_acl` resource with `acl = "public-read"`. This allows anyone on the internet to list objects and inspect metadata in the bucket.
 - **Fixed (`ST-01-fixed.tf`)**: Removes the public ACL and attaches an `aws_s3_bucket_public_access_block` with all four protection settings set to `true`.
 - **What we test**: Whether the tools detect legacy ACL exposure (`CKV_AWS_20` in Checkov, query `38c5ee0d` in KICS) and missing public-access block protections (`CKV2_AWS_6`).
 
