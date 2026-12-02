@@ -10,6 +10,7 @@
 \usepackage{xcolor}
 \usepackage{enumitem}
 \usepackage{hyperref}
+\def\UrlBreaks{\do\/\do-}
 \usepackage{microtype}
 \setlength{\emergencystretch}{3em}
 \setlist{nosep,leftmargin=*}
@@ -251,6 +252,27 @@ To fix the unencrypted S3 bucket from \texttt{EN-01-vulnerable.tf}, \texttt{EN-0
 
 KICS recognizes that encryption is enabled and marks the file as \texttt{clean}. However, Checkov still flags the file with rule \texttt{CKV\_AWS\_145}, which is titled \emph{``Ensure that S3 buckets are encrypted with KMS by default''}. Because Checkov uses the exact same rule ID (\texttt{CKV\_AWS\_145}) both to flag an unencrypted bucket and to require Key Management Service (\texttt{aws:kms}) encryption, it does not distinguish between missing encryption and standard \texttt{AES256} encryption. For many organizations where standard AES-256 encryption is completely acceptable and KMS keys add unnecessary cost, this overly strict rule acts as a false positive.
 
+\section{Risk Analysis}
+
+To support a practical risk assessment of modern ICT/OT systems, we need to look beyond raw metrics and alert counts to focus on what each misconfiguration actually exposes. This means evaluating the potential impact of each flaw if deployed and weighing the actual security risk introduced when a scanner misses a vulnerability or raises a false alarm.
+
+\subsection{Security impact across the four categories}
+Although all 10 vulnerable test cases represent misconfigurations, their impact on Confidentiality, Integrity, and Availability (CIA) varies considerably:
+\begin{itemize}
+  \item \textbf{Public cloud storage (\texttt{ST-01}--\texttt{ST-03}):} Primarily threatens Confidentiality. Exposing an S3 bucket through a public ACL, disabled public-access blocks, or a wildcard read policy allows anonymous external users to list or exfiltrate stored data, with unrestricted object reads carrying critical exposure.
+  \item \textbf{Missing encryption at rest (\texttt{EN-01}--\texttt{EN-02}):} Threatens Confidentiality. Leaving an EBS volume unencrypted or omitting explicit encryption on S3 increases the risk of unauthorized data reading if underlying storage or snapshots are accessed.
+  \item \textbf{Excessive identity permissions (\texttt{ID-01}--\texttt{ID-02}):} Threatens Confidentiality, Integrity, and Availability. Full wildcard permissions grant immediate administrative control, while unrestricted role passing allows privilege escalation to an administrator role, risking complete account takeover.
+  \item \textbf{Unrestricted network access (\texttt{NW-01}--\texttt{NW-03}):} Threatens Confidentiality, Integrity, and Availability. Opening SSH, RDP, or all ports to the internet exposes cloud hosts directly to brute-force attacks, remote exploitation, and service disruption.
+\end{itemize}
+
+\subsection{Consequences of missed findings and false alarms}
+Because the two scanners' disagreements fall in different risk tiers, their errors do not carry equal weight:
+\begin{itemize}
+  \item \textbf{High-risk false negative (\texttt{ID-02} in KICS):} Missing unrestricted \texttt{iam:PassRole} is the study's most dangerous error: since KICS ignores standalone Terraform policies attached later in deployment, a compromised low-privilege identity could pass an admin role to a compute service for full account takeover.
+  \item \textbf{Low-to-moderate live risk (\texttt{EN-01} in KICS):} Omitting the S3 encryption block leaves encryption unenforced in Terraform, which is poor practice. In live AWS environments, however, the practical exposure is reduced because AWS automatically encrypts all new S3 objects with \texttt{SSE-S3} (\texttt{AES256}) by default since January 2023.
+  \item \textbf{Zero-risk false alarm (\texttt{EN-01-fixed} in Checkov):} Flagging an \texttt{AES256}-encrypted bucket for lacking KMS keys leaves no resource exposed. Its cost is purely operational (slowing code reviews or blocking CI/CD pipelines), and it can be silenced with a single rule suppression where standard encryption is acceptable.
+\end{itemize}
+
 \section{Limitations and Conclusion}
 
 \subsection{Limitations}
@@ -269,8 +291,9 @@ Checkov achieved 100.0\% Recall, 90.9\% Precision, and an F1-score of 95.2\%. Th
 
 KICS achieved 80.0\% Recall, 100.0\% Precision, and an F1-score of 88.9\%. It produced zero false alarms on the 14 fixed and benign configurations and includes a five-level severity system where all targeted vulnerabilities are rated \texttt{MEDIUM} or higher, making it easy to filter out low-priority background warnings. However, it struggles when a vulnerability is caused by an omitted companion block or a standalone IAM policy, and its port-checking loop can generate over a hundred duplicate alerts on a single wide-open firewall rule (\texttt{NW-03}).
 
-In practice, the two scanners complement each other. Using Checkov ensures that missing companion blocks and standalone IAM privilege-escalation policies are caught early, while KICS provides clean severity filtering and avoids false alarms on standard encryption settings. When adopting either tool, teams should customize or suppress overly strict rules (such as KMS-only requirements when standard encryption is sufficient) and group repeated alerts by rule ID so developers can focus on fixing real security flaws.
+Based on the risk assessment findings, Checkov is slightly better as a standalone choice: avoiding high-impact blind spots such as unrestricted \texttt{iam:PassRole} privilege escalation outweighs the minor operational cost of suppressing a predictable KMS warning. Even so, running both tools together is the optimal setup, combining Checkov's coverage of missing companion blocks and standalone IAM policies with KICS's severity filtering and clean handling of standard encryption.
 
+\newpage
 \begin{thebibliography}{9}
 \bibitem{checkov}
 Bridgecrew (Prisma Cloud), ``Checkov: Policy-as-code static analysis for Infrastructure-as-Code,'' \url{https://github.com/bridgecrewio/checkov}.
