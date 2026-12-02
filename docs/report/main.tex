@@ -186,7 +186,7 @@ From Table 4, we can notice three main points:
 \begin{enumerate}
   \item \textbf{High background noise in both tools:} Across the 24 small test files, Checkov triggers 71 background warnings out of 100 total alerts (plus 1 targeted false positive on \texttt{EN-01-fixed.tf}), while KICS triggers 96 background warnings out of 116 unique rule triggers. At the unique-rule level, only 28.0\% of Checkov's alerts and 17.2\% of KICS's alerts are directly about the core security vulnerabilities being tested. In a real project, developers receive several general best-practice reminders even on simple, secure resources.
   \item \textbf{Repeated rule instances in KICS:} For Checkov, every triggered rule appears exactly once per resource (28 unique rules = 28 instances). For KICS, 20 unique targeted rules expand into 145 targeted alert instances (and 241 total instances across the dataset). This jump happens on \texttt{NW-03-vulnerable.tf}, where a single 10-line firewall rule opens all protocols and ports (\texttt{from\_port = 0}, \texttt{to\_port = 0}, \texttt{protocol = "-1"}) to the entire internet (\texttt{0.0.0.0/0}). While Checkov reports 4 targeted rule violations (\texttt{CKV\_AWS\_24}, \texttt{CKV\_AWS\_25}, \texttt{CKV\_AWS\_260}, and \texttt{CKV\_AWS\_277}) out of 6 total alerts on that file, KICS outputs 137 alerts (129 targeted) because query \texttt{381c3f2a} (\emph{``Sensitive Port Is Exposed To Entire Network''}) checks an internal list of 126 sensitive TCP/UDP port entries in a loop and emits 126 separate alerts for the same firewall block. This also artificially inflates KICS's instance-based SNR to 60.2\%.
-  \item \textbf{Comparable execution times:} Scanning all 24 files in isolated Docker containers took 122.23 seconds for Checkov (an average of 5.09 seconds per file) and 163.45 seconds for KICS (6.81 seconds per file). Most of this time comes from running 48 separate containers and reloading each scanner's rule set per file; Checkov is faster per container run on this dataset. Unlike KICS, which runs completely offline, Checkov's default CLI queries Prisma Cloud on startup to fetch documentation URLs, so network drops or API rate-limiting across repeated runs can add 30--40 second timeouts per container without affecting detection results.
+  \item \textbf{Comparable execution times:} Scanning all 24 files in isolated Docker containers took 122.23 seconds for Checkov (an average of 5.09 seconds per file) and 163.45 seconds for KICS (6.81 seconds per file). Most of this time comes from running 48 separate containers and reloading each scanner's rule set per file; Checkov is faster per container run on this dataset.
 \end{enumerate}
 
 \subsection{KICS severity distribution}
@@ -215,7 +215,7 @@ Checkov is not included in Table 5 because its open-source command-line interfac
 
 \section{Analysis of Differences}
 
-By inspecting the case-by-case results in \texttt{results/normalized/comparison.md}, we find that Checkov and KICS agree on the classification outcome on 21 out of the 24 files and disagree on only 3 test cases: \texttt{EN-01-vulnerable.tf}, \texttt{ID-02-vulnerable.tf}, and \texttt{EN-01-fixed.tf}. Specifically, both scanners reach the exact same verdict on all seven public-storage files, all seven network-exposure files, the EBS encryption cases (\texttt{EN-02} and \texttt{BC-02}), and the wildcard IAM policy cases (\texttt{ID-01}, \texttt{ID-02-fixed.tf}, and \texttt{BC-03}). Every disagreement is concentrated in two scenarios: two vulnerable cases that Checkov catches while KICS remains silent, and one remediated case where Checkov still raises a warning after the fix is applied. Looking closely at why these three outcomes differ shows how each tool handles companion Terraform blocks, standalone IAM policies, and encryption rules. Table 6 summarizes these three disagreements and their technical root causes.
+By inspecting the case-by-case results in \texttt{results/normalized/comparison.md}, we find that Checkov and KICS agree on the classification outcome on 21 out of the 24 files and disagree on only 3 test cases: \texttt{EN-01-vulnerable.tf}, \texttt{ID-02-vulnerable.tf}, and \texttt{EN-01-fixed.tf}. Table 6 summarizes these three disagreements and their technical root causes.
 
 \begin{table}[ht]
 \centering
@@ -251,54 +251,6 @@ To fix the unencrypted S3 bucket from \texttt{EN-01-vulnerable.tf}, \texttt{EN-0
 
 KICS recognizes that encryption is enabled and marks the file as \texttt{clean}. However, Checkov still flags the file with rule \texttt{CKV\_AWS\_145}, which is titled \emph{``Ensure that S3 buckets are encrypted with KMS by default''}. Because Checkov uses the exact same rule ID (\texttt{CKV\_AWS\_145}) both to flag an unencrypted bucket and to require Key Management Service (\texttt{aws:kms}) encryption, it does not distinguish between missing encryption and standard \texttt{AES256} encryption. For many organizations where standard AES-256 encryption is completely acceptable and KMS keys add unnecessary cost, this overly strict rule acts as a false positive.
 
-\section{Risk Analysis}
-
-\subsection{Affected assets, CIA impact, and before/after remediation}
-When assessing risk in cloud and ICT systems, raw alert counts alone do not show how severe a misconfiguration is if deployed. For each of the 10 benchmark cases, Table 7 lists the affected AWS resource, how it is exposed, its impact on Confidentiality, Integrity, and Availability (CIA), the applied fix, and how the scanner alerts (\emph{targeted / total}) change after remediation. Looking at rule coverage across the dataset, Checkov flagged the 10 flaws through 22 distinct targeted rules (out of 30 distinct rules triggered overall), while KICS flagged 8 flaws through 14 distinct queries out of the 1,101 queries it loads per scan, reflecting Checkov's more granular IAM and S3 checks.
-
-\begin{table}[ht]
-\centering
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{l>{\raggedright\arraybackslash}p{0.26\textwidth}l>{\raggedright\arraybackslash}p{0.22\textwidth}rr}
-\toprule
-\textbf{Case} & \textbf{Asset \& Exposure Vector} & \textbf{CIA Impact} & \textbf{Remediation Applied} & \textbf{Checkov} & \textbf{KICS}\\
-\midrule
-\texttt{ST-01} & \texttt{aws\_s3\_bucket\_acl}: anonymous bucket listing via \texttt{public-read} ACL & C (High) & Remove public ACL; enable public-access block & \(2/8 \to 0/6\) & \(1/5 \to 0/4\)\\
-\addlinespace[2pt]
-\texttt{ST-02} & \texttt{aws\_s3\_bucket\_public\_access\_block}: all 4 block flags disabled & C (Med--High) & Set all 4 public-access block flags to \texttt{true} & \(5/11 \to 0/6\) & \(3/7 \to 0/4\)\\
-\addlinespace[2pt]
-\texttt{ST-03} & \texttt{aws\_s3\_bucket\_policy}: anonymous \texttt{s3:GetObject} via \texttt{Principal "*"} & C (Critical) & Remove wildcard policy; enable public-access block & \(2/8 \to 0/6\) & \(2/7 \to 0/4\)\\
-\addlinespace[2pt]
-\texttt{EN-01} & \texttt{aws\_s3\_bucket}: omitted explicit SSE companion block & C (Medium) & Add SSE companion block with \texttt{AES256} & \(1/7 \to 1/7\) (\(FP\)) & \(0/4\) (\(FN\)) \(\to 0/4\)\\
-\addlinespace[2pt]
-\texttt{EN-02} & \texttt{aws\_ebs\_volume}: unencrypted disk and snapshots (\texttt{encrypted = false}) & C (High) & Set \texttt{encrypted = true} on volume & \(1/2 \to 0/1\) & \(1/3 \to 0/2\)\\
-\addlinespace[2pt]
-\texttt{ID-01} & \texttt{aws\_iam\_policy}: full account admin (\texttt{Action "*"}, \texttt{Resource "*"}) & C, I, A (Critical) & Restrict to \texttt{s3:GetObject} on one bucket ARN & \(9/9 \to 0/0\) & \(3/6 \to 0/2\)\\
-\addlinespace[2pt]
-\texttt{ID-02} & \texttt{aws\_iam\_policy}: privilege escalation via \texttt{iam:PassRole} on \texttt{"*"} & C, I (High) & Scope \texttt{iam:PassRole} to a single role ARN & \(2/2 \to 0/0\) & \(0/2\) (\(FN\)) \(\to 0/2\)\\
-\addlinespace[2pt]
-\texttt{NW-01} & \texttt{aws\_security\_group}: SSH (port 22) exposed to \texttt{0.0.0.0/0} & C, I, A (High) & Restrict ingress CIDR to \texttt{10.0.0.0/8} & \(1/3 \to 0/2\) & \(3/8 \to 0/6\)\\
-\addlinespace[2pt]
-\texttt{NW-02} & \texttt{aws\_security\_group}: RDP (port 3389) exposed to \texttt{0.0.0.0/0} & C, I, A (High) & Restrict ingress CIDR to \texttt{10.0.0.0/8} & \(1/3 \to 0/2\) & \(3/8 \to 0/6\)\\
-\addlinespace[2pt]
-\texttt{NW-03} & \texttt{aws\_security\_group}: all ports/protocols (\texttt{"-1"}) open to \texttt{0.0.0.0/0} & C, I, A (Critical) & Restrict to TCP 443 from \texttt{10.0.0.0/8} & \(4/6 \to 0/2\) & \(129/137 \to 0/6\)\\
-\bottomrule
-\end{tabular}
-\normalsize
-\caption{Security risk profile and before/after remediation alerts (\emph{targeted/total}) across the 10 cases}
-\end{table}
-
-Comparing the scan outputs before and after applying each fix shows two clear trends. First, both tools catch all three \emph{Critical}-impact flaws (\texttt{ST-03}, \texttt{ID-01}, and \texttt{NW-03}). Once the fixes are applied, targeted alerts drop to zero on 9 of the 10 Checkov pairs and on all 8 pairs detected by KICS; on \texttt{NW-03}, for example, restricting the firewall rule reduces KICS's output from 137 alerts to 6. Second, general best-practice warnings (such as missing access logs, versioning, or tags) remain almost identical on the fixed files, showing that rule or severity filtering is still needed when verifying that a fix worked.
-
-\subsection{Consequences of missed findings vs.\ false alarms}
-From a risk-management standpoint, the errors made by the two tools do not carry equal weight:
-\begin{itemize}
-  \item \textbf{High-risk false negative (\texttt{ID-02} in KICS):} Missing unrestricted \texttt{iam:PassRole} is the single most dangerous error in the benchmark. A standalone IAM policy defined in one Terraform file is often attached to roles or users later in a deployment pipeline; because KICS reports zero targeted warnings, an attacker who compromises a low-privilege identity granted this policy could pass an administrator role to a compute service and escalate privileges across the account.
-  \item \textbf{Moderate-risk false negative (\texttt{EN-01} in KICS):} Leaving out the S3 encryption block means encryption settings are not explicitly enforced in Terraform. In live AWS accounts, however, the practical exposure is lower because AWS has automatically encrypted all new S3 objects with \texttt{SSE-S3} (\texttt{AES256}) by default since January 2023. This default behavior also explains why KICS has no basic S3 encryption check and why Checkov only keeps its stricter KMS rule (\texttt{CKV\_AWS\_145}) on S3, while checking basic encryption separately via \texttt{CKV\_AWS\_3} on EBS volumes (\texttt{EN-02}).
-  \item \textbf{Operational false alarm (\texttt{EN-01-fixed} in Checkov):} Flagging an \texttt{AES256}-encrypted S3 bucket for lacking KMS keys does not leave any resource exposed. Its cost is purely operational: if left active, it slows down code reviews or blocks CI/CD pipelines, though teams can easily silence it with a rule suppression whenever standard \texttt{AES256} encryption is sufficient.
-\end{itemize}
-
 \section{Limitations and Conclusion}
 
 \subsection{Limitations}
@@ -317,7 +269,7 @@ Checkov achieved 100.0\% Recall, 90.9\% Precision, and an F1-score of 95.2\%. Th
 
 KICS achieved 80.0\% Recall, 100.0\% Precision, and an F1-score of 88.9\%. It produced zero false alarms on the 14 fixed and benign configurations and includes a five-level severity system where all targeted vulnerabilities are rated \texttt{MEDIUM} or higher, making it easy to filter out low-priority background warnings. However, it struggles when a vulnerability is caused by an omitted companion block or a standalone IAM policy, and its port-checking loop can generate over a hundred duplicate alerts on a single wide-open firewall rule (\texttt{NW-03}).
 
-In practice, if a team relies on a single scanner to support infrastructure risk assessment, \textbf{Checkov is the safer choice}: preventing high-impact false negatives, such as undetected \texttt{iam:PassRole} privilege escalation (\texttt{ID-02}), matters more than avoiding a predictable KMS warning that can be suppressed once. Even so, the two scanners work best together. Using Checkov ensures that missing companion blocks and standalone IAM privilege-escalation policies are caught early, while KICS provides clean severity filtering and avoids false alarms on standard encryption settings. When adopting either tool, teams should customize or suppress overly strict rules (such as KMS-only requirements when standard encryption is sufficient) and group repeated alerts by rule ID so developers can focus on fixing real security flaws.
+In practice, the two scanners complement each other. Using Checkov ensures that missing companion blocks and standalone IAM privilege-escalation policies are caught early, while KICS provides clean severity filtering and avoids false alarms on standard encryption settings. When adopting either tool, teams should customize or suppress overly strict rules (such as KMS-only requirements when standard encryption is sufficient) and group repeated alerts by rule ID so developers can focus on fixing real security flaws.
 
 \begin{thebibliography}{9}
 \bibitem{checkov}
