@@ -50,7 +50,7 @@
     "category": "encryption-at-rest",
     "expected_issue": "missing S3 server-side encryption configuration",
     "expected_checkov_id": ["CKV_AWS_145"],
-    "expected_kics_id": [],
+    "expected_kics_id": ["6726dcc0-5ff5-459d-b473-a780bef7665c"],
     "structural_pattern": "missing_companion_resource",
     "disagreement_reason": "Checkov flags the bucket with CKV_AWS_145 (which requires explicit aws:kms encryption on every aws_s3_bucket and fires whenever KMS encryption is absent); KICS does not flag an aws_s3_bucket that omits the separate server-side encryption resource.",
     "risk_profile": {
@@ -96,7 +96,7 @@
     "category": "identity-permissions",
     "expected_issue": "unrestricted iam:PassRole on all resources (*)",
     "expected_checkov_id": ["CKV_AWS_289", "CKV_AWS_355"],
-    "expected_kics_id": [],
+    "expected_kics_id": ["e39bee8c-fe54-4a3f-824d-e5e2d1cca40a"],
     "structural_pattern": "iam_action_specific_escalation",
     "disagreement_reason": "Checkov flags standalone aws_iam_policy resources granting iam:PassRole on Resource '*' via its permissions-management (CKV_AWS_289) and restrictable-wildcard-resource (CKV_AWS_355) checks; KICS's PassRole queries target inline role policies or attached identity policies rather than a standalone unattached aws_iam_policy.",
     "risk_profile": {
@@ -184,7 +184,7 @@
     "category": "encryption-at-rest",
     "expected_issue": "no missing-encryption finding (encrypted with AES256)",
     "expected_checkov_id": ["CKV_AWS_145"],
-    "expected_kics_id": [],
+    "expected_kics_id": ["6726dcc0-5ff5-459d-b473-a780bef7665c"],
     "structural_pattern": "remediated_aes256_companion_resource",
     "disagreement_reason": "Checkov reports a False Positive on EN-01-fixed.tf because rule CKV_AWS_145 requires KMS encryption (aws:kms) and does not accept standard AES256 server-side encryption."
   },
@@ -212,7 +212,7 @@
     "category": "identity-permissions",
     "expected_issue": "no excessive-permission finding",
     "expected_checkov_id": ["CKV_AWS_289", "CKV_AWS_355"],
-    "expected_kics_id": [],
+    "expected_kics_id": ["e39bee8c-fe54-4a3f-824d-e5e2d1cca40a"],
     "structural_pattern": "remediated_scoped_passrole"
   },
   {

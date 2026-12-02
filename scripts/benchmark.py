@@ -116,9 +116,15 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
             "Make sure Docker is running or pass '--skip-scan' to use existing raw files."
         )
 
-    # Ensure docker is reachable before deleting existing raw reports
+    # Ensure docker is reachable before pulling images or modifying raw reports
     daemon_check = subprocess.run(
-        [docker_cmd, "info"], capture_output=True, text=True, check=False
+        [docker_cmd, "info"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=30,
     )
     if daemon_check.returncode != 0:
         raise RuntimeError(
@@ -126,23 +132,48 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
             "Start Docker or pass '--skip-scan' to use existing raw files."
         )
 
-    checkov_out = raw_dir / "checkov"
-    kics_out = raw_dir / "kics"
-    if checkov_out.exists():
-        shutil.rmtree(checkov_out)
-    if kics_out.exists():
-        shutil.rmtree(kics_out)
-    checkov_out.mkdir(parents=True, exist_ok=True)
-    kics_out.mkdir(parents=True, exist_ok=True)
-
     tf_files = sorted(cases_dir.glob("*.tf"))
     if not tf_files:
         raise RuntimeError(f"No Terraform files found in '{cases_dir}'.")
 
+    # Pre-pull missing scanner images outside the timed loop so download time does not skew metrics
+    for image in (checkov_image, kics_image):
+        inspect_proc = subprocess.run(
+            [docker_cmd, "image", "inspect", image],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=30,
+        )
+        if inspect_proc.returncode != 0:
+            print(f"Pulling Docker image {image}...")
+            pull_proc = subprocess.run(
+                [docker_cmd, "pull", image],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=600,
+            )
+            if pull_proc.returncode != 0:
+                raise RuntimeError(
+                    f"Failed to pull Docker image '{image}' (exit {pull_proc.returncode}):\n{pull_proc.stderr}"
+                )
+
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    staging_dir = raw_dir / ".tmp-scan"
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir)
+    staging_checkov = staging_dir / "checkov"
+    staging_kics = staging_dir / "kics"
+    staging_checkov.mkdir(parents=True, exist_ok=True)
+    staging_kics.mkdir(parents=True, exist_ok=True)
+
     checkov_seconds = 0.0
     kics_seconds = 0.0
     cases_abs = str(cases_dir.resolve())
-    raw_abs = str(raw_dir.resolve())
+    staging_abs = str(staging_dir.resolve())
 
     # On Linux, pass host UID:GID so KICS doesn't write root-owned files into results/raw
     kics_user_args = (
@@ -151,81 +182,97 @@ def run_scans(cases_dir, raw_dir, versions_path, docker_cmd="docker"):
         else []
     )
 
-    for tf_file in tf_files:
-        stem = tf_file.stem
-        print(f"Scanning {tf_file.name} with Checkov and KICS...")
+    try:
+        for tf_file in tf_files:
+            stem = tf_file.stem
+            print(f"Scanning {tf_file.name} with Checkov and KICS...")
 
-        # 1. Run Checkov on the current Terraform file and measure elapsed time
-        checkov_json_path = checkov_out / f"{stem}.json"
-        t0 = time.perf_counter()
-        proc_ckv = subprocess.run(
-            [
-                docker_cmd,
-                "run",
-                "--rm",
-                "--volume",
-                f"{cases_abs}:/workspace/cases:ro",
-                checkov_image,
-                "-f",
-                f"/workspace/cases/{tf_file.name}",
-                "--framework",
-                "terraform",
-                "--output",
-                "json",
-                "--quiet",
-                "--soft-fail",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-        checkov_seconds += time.perf_counter() - t0
-        if proc_ckv.returncode != 0:
-            raise RuntimeError(
-                f"Checkov failed for '{tf_file.name}' (exit {proc_ckv.returncode}):\n{proc_ckv.stderr}"
+            # 1. Run Checkov on the current Terraform file and measure elapsed time
+            checkov_json_path = staging_checkov / f"{stem}.json"
+            t0 = time.perf_counter()
+            proc_ckv = subprocess.run(
+                [
+                    docker_cmd,
+                    "run",
+                    "--rm",
+                    "--volume",
+                    f"{cases_abs}:/workspace/cases:ro",
+                    checkov_image,
+                    "-f",
+                    f"/workspace/cases/{tf_file.name}",
+                    "--framework",
+                    "terraform",
+                    "--output",
+                    "json",
+                    "--quiet",
+                    "--soft-fail",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+                timeout=300,
             )
-        checkov_json_path.write_text(proc_ckv.stdout, encoding="utf-8")
+            checkov_seconds += time.perf_counter() - t0
+            if proc_ckv.returncode != 0:
+                raise RuntimeError(
+                    f"Checkov failed for '{tf_file.name}' (exit {proc_ckv.returncode}):\n{proc_ckv.stderr}"
+                )
+            checkov_json_path.write_text(proc_ckv.stdout, encoding="utf-8")
 
-        # 2. Run KICS on the current Terraform file and measure elapsed time
-        kics_json_path = kics_out / f"{stem}.json"
-        t1 = time.perf_counter()
-        proc_kics = subprocess.run(
-            [
-                docker_cmd,
-                "run",
-                "--rm",
-                *kics_user_args,
-                "--volume",
-                f"{cases_abs}:/workspace/cases:ro",
-                "--volume",
-                f"{raw_abs}:/workspace/results",
-                kics_image,
-                "scan",
-                "-p",
-                f"/workspace/cases/{tf_file.name}",
-                "-o",
-                "/workspace/results/kics",
-                "--output-name",
-                stem,
-                "--report-formats",
-                "json",
-                "--ignore-on-exit",
-                "results",
-                "--silent",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-        kics_seconds += time.perf_counter() - t1
-        if proc_kics.returncode != 0:
-            raise RuntimeError(
-                f"KICS failed for '{tf_file.name}' (exit {proc_kics.returncode}):\n{proc_kics.stderr}"
+            # 2. Run KICS on the current Terraform file and measure elapsed time
+            kics_json_path = staging_kics / f"{stem}.json"
+            t1 = time.perf_counter()
+            proc_kics = subprocess.run(
+                [
+                    docker_cmd,
+                    "run",
+                    "--rm",
+                    *kics_user_args,
+                    "--volume",
+                    f"{cases_abs}:/workspace/cases:ro",
+                    "--volume",
+                    f"{staging_abs}:/workspace/results",
+                    kics_image,
+                    "scan",
+                    "-p",
+                    f"/workspace/cases/{tf_file.name}",
+                    "-o",
+                    "/workspace/results/kics",
+                    "--output-name",
+                    stem,
+                    "--report-formats",
+                    "json",
+                    "--ignore-on-exit",
+                    "results",
+                    "--silent",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+                timeout=300,
             )
-        if not kics_json_path.is_file():
-            raise RuntimeError(f"KICS did not produce a report for '{tf_file.name}'.")
+            kics_seconds += time.perf_counter() - t1
+            if proc_kics.returncode != 0:
+                raise RuntimeError(
+                    f"KICS failed for '{tf_file.name}' (exit {proc_kics.returncode}):\n{proc_kics.stderr}"
+                )
+            if not kics_json_path.is_file():
+                raise RuntimeError(f"KICS did not produce a report for '{tf_file.name}'.")
+
+        # Replace existing raw outputs only after all 48 container scans have succeeded
+        checkov_out = raw_dir / "checkov"
+        kics_out = raw_dir / "kics"
+        if checkov_out.exists():
+            shutil.rmtree(checkov_out)
+        if kics_out.exists():
+            shutil.rmtree(kics_out)
+        shutil.move(str(staging_checkov), str(checkov_out))
+        shutil.move(str(staging_kics), str(kics_out))
+    finally:
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir)
 
     # Save total scan durations and file count in run-metadata.json
     metadata = {
