@@ -390,9 +390,39 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "en01" {
   \end{itemize}
 \end{frame}
 % ================================================================ 11
+\begin{frame}{Risk analysis: CIA impact and error consequences}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.46\textwidth}
+      \lbl{Security impact by category}\\[0.15cm]
+      \small\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}l c l@{}}
+        \toprule
+        Category & CIA & Primary risk \\
+        \midrule
+        Public storage     & C       & Data exposure \\
+        Encryption at rest & C       & Unencrypted data \\
+        IAM permissions    & C,I,A & Account takeover \\
+        Network exposure   & C,I,A & Remote intrusion \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \lbl{Consequences of scanner errors}\\[0.15cm]
+      \footnotesize
+      \begin{itemize}\setlength{\itemsep}{0.18cm}
+        \item \textbf{\textcolor{bad}{High risk} (\texttt{ID-02}, KICS FN):} Unflagged \texttt{iam:PassRole} enables privilege escalation to admin.
+        \item \textbf{Low--moderate risk (\texttt{EN-01}, KICS FN):} Omitting the S3 SSE configuration block leaves encryption unenforced, though AWS enforces default SSE-S3 (AES256) since 2023.
+        \item \textbf{\textcolor{good}{Zero security risk} (\texttt{EN-01-fixed}, Checkov FP):} Flagging \texttt{AES256} for lacking KMS only adds CI/CD friction and is easily suppressed.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \takeaway{KICS makes a critical mistake on IAM permissions, while Checkov proves safer from a real-world risk perspective.}
+\end{frame}
+% ================================================================ 12
 \begin{frame}{Conclusions and limitations}
   \vspace{0.25cm}
-  {\large\bfseries Neither tool is strictly better: using both together is the best choice.}\\[0.3cm]
+  {\large\bfseries Checkov is safer as a single option, using both tools together is optimal.}\\[0.3cm]
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.47\textwidth}
       \Ckv{} achieves 100\% recall and 90.9\% precision, catching every flaw at the cost of stricter rules and unfiltered warnings.
